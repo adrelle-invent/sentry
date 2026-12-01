@@ -4,6 +4,7 @@ import signal
 from typing import Any
 
 from redis.asyncio import Redis, ResponseError
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import models  # noqa: F401
@@ -61,22 +62,40 @@ async def ensure_consumer_group(redis: Redis) -> None:
 async def process_entry(
     redis: Redis,
     async_session_factory: async_sessionmaker[AsyncSession],
-    entries
+    entries,
 ) -> None:
+
     stream_ids = []
-    batch = []
+    idempotency_keys = []
+    events = []
 
     for stream_id, entry in entries:
         stream_ids.append(stream_id)
-        batch.append(Event(**decode_payload(entry)))
+        event = Event(**decode_payload(entry))
+        events.append(event)
+        idempotency_keys.append(event.idempotency_key)
 
     async with async_session_factory() as session:
         async with session.begin():
-            session.add_all(batch)
+            existing_result = await session.execute(
+                select(Event.idempotency_key).where(
+                    Event.idempotency_key.in_(idempotency_keys)
+                )
+            )
 
-        logger.debug("Persisted %d telemetry events", len(batch))
+            existing_keys = set(existing_result.scalars().all())
+            new_events = [
+                ev for ev in events if ev.idempotency_key not in existing_keys
+            ]
+
+            if new_events:
+                session.add_all(new_events)
+
+        logger.debug("Persisted %d telemetry events", len(new_events))
 
     await redis.xack(STREAM_KEY, GROUP_NAME, *stream_ids)
+
+    # TODO: how to invalidate cache? burst?
 
 
 async def reclaim_pending_entries(
@@ -99,9 +118,7 @@ async def reclaim_pending_entries(
             break
 
         # TODO: catch exceptions
-        await process_entry(
-            redis, async_session_factory, claimed_entries
-        )
+        await process_entry(redis, async_session_factory, claimed_entries)
 
         if next_start_id in ("0-0", b"0-0"):
             break

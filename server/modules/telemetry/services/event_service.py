@@ -1,3 +1,4 @@
+import uuid
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -90,5 +91,7 @@ class EventService:
         )
 
     async def create_event(self, event_data: EventCreate) -> dict:
-        stream_id = await self.cache.xadd("events", event_data.model_dump(mode="json"))
+        payload = event_data.model_dump(mode="json")
+        payload["idempotency_key"] = f"event:{uuid.uuid4()}"
+        stream_id = await self.cache.xadd("events", payload)
         return {"status": "success", "queue_id": stream_id}

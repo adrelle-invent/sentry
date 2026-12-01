@@ -10,6 +10,7 @@ from sqlalchemy import (
     ForeignKey,
     String,
     Text,
+    UniqueConstraint,
     func,
     text,
 )
@@ -23,7 +24,18 @@ from modules.tenancy.models import Workspace
 
 class Event(Base, UUIDMixin, TenancyMixin):
     __tablename__ = "events"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id",
+            "idempotency_key",
+        ),
+    )
 
+    idempotency_key: Mapped[str] = mapped_column(
+        String(128),
+        nullable=False,
+        index=True,
+    )
     service_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("services.id", ondelete="CASCADE"),
