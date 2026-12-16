@@ -814,7 +814,14 @@ export const getDummyReports = async (period: ReportPeriod, serviceId?: string):
     period, start:new Date(start).toISOString(),end:new Date().toISOString(),current,previous:measure(entries,true),
     objectives:{ success_percent:99.9, latency_percent:95, latency_ms:500, window_days:30 },
     services:entries.map(item => ({ service_id:item[1],name:item[0],slug:item[1],environment:"production",
-      current:measure([item]),previous:measure([item],true) })),
+      current:measure([item]),previous:measure([item],true),
+      burn: {
+        success: item[1] === "checkout"
+          ? { state: "critical", rates: { 5: 22, 30: 18, 60: 15, 360: 6.5 } }
+          : { state: "below_threshold", rates: { 5: 0, 30: 0.5, 60: 0.4, 360: 0.6 } },
+        latency: { state: "below_threshold", rates: { 5: 1.1, 30: 1, 60: 1.2, 360: 1 } },
+      },
+    })),
     trend,
   };
 };

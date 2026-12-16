@@ -7,6 +7,7 @@ import {
   RefreshCw,
   Target,
 } from "lucide-react";
+import BudgetBurn from "./BudgetBurn";
 import EventTrend from "@/components/EventTrend";
 import {
   api,
@@ -280,6 +281,7 @@ function Summary({ report }: { report: Report }) {
           ))}
         </div>
       </section>
+      <BudgetBurn services={report.services} />
       <EventTrend points={report.trend} hourly={report.period === "24h"} />
       <details className="card p-4 text-sm">
         <summary className="cursor-pointer font-semibold">

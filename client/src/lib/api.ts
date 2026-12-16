@@ -129,7 +129,13 @@ export interface Measurements {
   p99_ms: number | null;
 }
 
+export interface BurnSignal {
+  state: "critical" | "warning" | "below_threshold" | "unknown";
+  rates: Record<"5" | "30" | "60" | "360", number | null>;
+}
+
 export interface ServiceReport {
+  burn?: { success: BurnSignal; latency: BurnSignal };
   service_id: string;
   name: string;
   slug: string;
