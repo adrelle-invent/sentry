@@ -63,7 +63,7 @@ export default function () {
       sleep(Math.min(5, 0.1 * 2 ** (attempt - 1)) * (0.5 + Math.random()));
     }
     const res = http.post("http://127.0.0.1:3001/api/v1/events/batch", body, {
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-API-Key": __ENV.INGEST_KEY },
       timeout: "10s",
     });
     if (res.status === 202) {

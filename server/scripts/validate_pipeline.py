@@ -15,13 +15,16 @@ from sqlalchemy import func, select
 from core.cache import Cache, get_cache
 from core.config import settings
 from core.database import async_session_factory as factory
+from core.security import get_password_hash
 from main import app
 from modules.telemetry.issue_auditor import run_issue_audit_once
+from modules.telemetry.models.access_key import AccessKey
 from modules.telemetry.models.event import Event
 from modules.telemetry.models.issue import Issue
 from modules.telemetry.models.outbox import OutboxEvent
 from modules.telemetry.models.service import Service
 from modules.telemetry.outbox_worker import dispatch_once
+from modules.telemetry.services.access_key_service import generate_access_key
 from modules.telemetry.services.analysis import Analysis
 from modules.telemetry.worker import (
     GROUP_NAME,
@@ -29,6 +32,7 @@ from modules.telemetry.worker import (
     process_entry,
 )
 from modules.tenancy.models import Workspace
+from modules.users.models import User, UserRole
 
 
 async def main():
@@ -64,6 +68,28 @@ async def main():
                 status="active",
             )
         )
+        await db.flush()
+        raw_key, prefix, digest = generate_access_key()
+        key = AccessKey(
+            workspace_id=workspace,
+            name="pipeline",
+            key_prefix=prefix,
+            key_hash=digest,
+            services=[await db.get(Service, service)],
+        )
+        db.add(key)
+        password = uuid4().hex
+        user = User(
+            workspace_id=workspace,
+            email="owner@example.org",
+            password=get_password_hash(password),
+            role=UserRole.owner,
+            first_name="Test",
+            last_name="Owner",
+            avatar_url="",
+            is_active=True,
+        )
+        db.add(user)
     await ensure_consumer_group(redis)
     assert await redis.xlen("events") == 0
     base = {
@@ -75,6 +101,90 @@ async def main():
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test/api/v1/"
     ) as client:
+        valid = dict(base, message="scope test")
+        key_spec = {
+            "workspace_id": str(workspace),
+            "name": "provisioned",
+            "service_ids": [str(service)],
+        }
+        assert (
+            await client.post("access-keys", json=key_spec)
+        ).status_code == 401
+        credentials = {"email": user.email, "password": password}
+        assert (
+            await client.post(
+                "auth/login", json={**credentials, "password": "wrong"}
+            )
+        ).status_code == 401
+        login = await client.post("auth/login", json=credentials)
+        assert login.status_code == 200, login.text
+        admin_headers = {
+            "Authorization": "Bearer " + login.json()["access_token"]
+        }
+        created = await client.post(
+            "access-keys", json=key_spec, headers=admin_headers
+        )
+        assert created.status_code == 201, created.text
+        path = "access-keys/" + created.json()["id"]
+        issued = {"X-API-Key": created.json()["raw_key"]}
+        assert (
+            await client.patch(
+                path, headers=admin_headers, json={"service_ids": []}
+            )
+        ).status_code == 200
+        assert (
+            await client.post("events", json=valid, headers=issued)
+        ).status_code == 403
+        assert (
+            await client.delete(path, headers=admin_headers)
+        ).status_code == 204
+        assert (
+            await client.post("events", json=valid, headers=issued)
+        ).status_code == 401
+        async with factory.begin() as db:
+            (await db.get(User, user.id)).role = UserRole.member
+        assert (
+            await client.post(
+                "access-keys", headers=admin_headers, json=key_spec
+            )
+        ).status_code == 403
+        print(
+            "PASS: login, admin authorization, assignment removal, and revocation"
+        )
+
+        assert (await client.post("events", json=valid)).status_code == 401
+        client.headers["X-API-Key"] = raw_key + "wrong"
+        assert (await client.post("events", json=valid)).status_code == 401
+        client.headers["X-API-Key"] = raw_key
+        for invalid in (
+            dict(valid, workspace_id=str(uuid4())),
+            dict(valid, service_id=str(uuid4())),
+        ):
+            assert (
+                await client.post("events", json=invalid)
+            ).status_code == 403
+            assert (
+                await client.post(
+                    "events/batch", json={"events": [valid, invalid]}
+                )
+            ).status_code == 403
+        async with factory.begin() as db:
+            stored = await db.get(AccessKey, key.id)
+            stored.is_active = False
+        assert (await client.post("events", json=valid)).status_code == 401
+        async with factory.begin() as db:
+            stored = await db.get(AccessKey, key.id)
+            stored.is_active = True
+            stored.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+        assert (await client.post("events", json=valid)).status_code == 401
+        async with factory.begin() as db:
+            stored = await db.get(AccessKey, key.id)
+            stored.expires_at = None
+            (await db.get(Service, service)).status = "inactive"
+        assert (await client.post("events", json=valid)).status_code == 403
+        async with factory.begin() as db:
+            (await db.get(Service, service)).status = "active"
+        assert await redis.xlen("events") == 0
         # Force a real connection failure without affecting the stream.
         async with Redis(
             host="127.0.0.1",

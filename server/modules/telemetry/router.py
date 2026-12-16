@@ -31,6 +31,8 @@ from modules.telemetry.schemas.event import (
 )
 from modules.telemetry.services.event_service import EventService
 from modules.telemetry.services.metrics import Period, report, window
+from modules.tenancy.deps import ProducerDep
+from modules.users.auth import require_admin
 
 router = APIRouter(prefix="/events")
 
@@ -243,7 +245,7 @@ async def show(
     return await event_service.get_event(db=db, event_id=event_id)
 
 
-@router.delete("/{event_id}")
+@router.delete("/{event_id}", dependencies=[Depends(require_admin)])
 async def destroy(db: TxSessionDep, event_id: UUID):
     res = await db.execute(
         select(Event).where(
@@ -266,7 +268,9 @@ async def store(
     request: Request,
     event_service: EventServiceDep,
     event: EventCreate,
+    producer: ProducerDep,
 ):
+    producer.require_access((event,))
     return await event_service.create_event(
         event_data=event,
         source=request.client.host if request.client else "unknown",
@@ -283,7 +287,9 @@ async def store_batch(
     request: Request,
     event_service: EventServiceDep,
     batch: EventBatchCreate,
+    producer: ProducerDep,
 ):
+    producer.require_access(batch.events)
     return await event_service.create_events_batch(
         batch_data=batch,
         source=request.client.host if request.client else "unknown",

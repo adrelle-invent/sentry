@@ -8,11 +8,13 @@ from httpx import ASGITransport, AsyncClient
 from core.database import get_db
 from main import app
 from modules.telemetry.models.issue import Issue
+from modules.users.auth import require_admin
 
 
 @pytest.fixture
 async def dashboard(monkeypatch):
     monkeypatch.setattr(app.state.limiter, "enabled", False)
+    monkeypatch.setitem(app.dependency_overrides, require_admin, lambda: None)
     db = AsyncMock()
     db.begin = MagicMock(return_value=AsyncMock())
     result = MagicMock()

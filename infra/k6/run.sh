@@ -34,9 +34,7 @@ for n in "$batches" "$rate" "$vus" "$consumers"; do [[ "$n" =~ ^[1-9][0-9]*$ ]] 
 docker image inspect "$image" >/dev/null
 db=$(docker run --rm -d --network none --shm-size=256m -e POSTGRES_HOST_AUTH_METHOD=trust pgvector/pgvector:pg18-trixie "${postgres_args[@]}")
 siblings=()
-paused=0
 cleanup(){
-    if (( paused )); then docker unpause "$db" >/dev/null || true; fi
     if (( ${#siblings[@]} )); then docker stop -t 4 "${siblings[@]}" >/dev/null || true; fi
     docker stop -t 3 "$db" >/dev/null
 }
@@ -63,6 +61,14 @@ if (( rollup_test )); then
     source infra/k6/rollup-test.sh
     exit 0
 fi
+# Mint one key for this disposable database. Only its digest is stored.
+export INGEST_KEY
+INGEST_KEY=$(sql "SELECT 'sk_' || replace(gen_random_uuid()::text, '-', '')")
+sql "INSERT INTO access_keys(workspace_id,name,key_prefix,key_hash,is_active)
+     SELECT id,'k6',left('$INGEST_KEY',8),encode(sha256(convert_to('$INGEST_KEY','UTF8')),'hex'),true
+     FROM workspaces WHERE slug='ad-sentry';
+     INSERT INTO access_key_services(access_key_id,service_id)
+     SELECT k.id,s.id FROM access_keys k JOIN services s ON s.workspace_id=k.workspace_id;"
 api=$(docker run --rm -d "${app[@]}" uvicorn main:app --host 127.0.0.1 --port 3001 --workers 2 --no-access-log)
 siblings+=("$api")
 start_consumer(){ docker run --rm -d "${app[@]}" python -m modules.telemetry.worker; }
@@ -89,12 +95,19 @@ if (( profile )); then
 fi
 # Block persistence so the sole consumer cannot acknowledge before the crash.
 if (( recovery )); then
-    paused=1
-    docker pause "$db" >/dev/null
+    # Keep access-key reads available. The lock expires even on a failed test.
+    sql 'BEGIN; LOCK events IN SHARE MODE; SELECT pg_sleep(15); COMMIT' >/dev/null &
+    lock_pid=$!
+    for i in {1..50}; do
+        locked=$(sql "SELECT count(*) FROM pg_locks WHERE relation='events'::regclass AND mode='ShareLock' AND granted")
+        if [[ "$locked" == 1 ]]; then break; fi
+        sleep 0.1
+    done
+    [[ "$locked" == 1 ]] || exit 1
 fi
 start=$(date +%s%3N)
 rc=0
-docker run --rm "${net[@]}" -v "$PWD/infra/k6:/load:ro" -e RETRIES="$retries" -e BATCHES="$batches" -e BATCHES_PER_SECOND="$rate" -e VUS="$vus" "$k6_image" run --quiet --no-usage-report /load/ingest.js &
+docker run --rm "${net[@]}" -v "$PWD/infra/k6:/load:ro" -e INGEST_KEY -e RETRIES="$retries" -e BATCHES="$batches" -e BATCHES_PER_SECOND="$rate" -e VUS="$vus" "$k6_image" run --quiet --no-usage-report /load/ingest.js &
 pid=$!
 if (( recovery )); then
     for i in {1..60}; do
@@ -108,8 +121,7 @@ if (( recovery )); then
     fi
     echo "crash_pending=$pending"
     docker kill "$consumer" >/dev/null
-    docker unpause "$db" >/dev/null
-    paused=0
+    wait "$lock_pid"
     siblings[consumer_index]=$(start_consumer)
 fi
 while kill -0 "$pid" 2>/dev/null; do

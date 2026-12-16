@@ -1,7 +1,7 @@
 import json
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -11,6 +11,7 @@ from sqlalchemy.exc import DataError, OperationalError
 from core.cache import get_cache
 from main import app
 from modules.telemetry.router import reliability
+from modules.telemetry.services.access_key_service import ProducerScope
 from modules.telemetry.services.issue_service import priority_score
 from modules.telemetry.worker import (
     GROUP_NAME,
@@ -18,6 +19,7 @@ from modules.telemetry.worker import (
     process_entry,
     reclaim_pending_entries,
 )
+from modules.tenancy.deps import get_current_access_key
 
 
 @pytest.fixture
@@ -33,8 +35,18 @@ def event():
 
 
 @pytest.fixture
+def producer(event, monkeypatch):
+    scope = ProducerScope(
+        UUID(event["workspace_id"]), frozenset([UUID(event["service_id"])])
+    )
+    monkeypatch.setitem(
+        app.dependency_overrides, get_current_access_key, lambda: scope
+    )
+    return scope
+
+
+@pytest.fixture
 def store(event):
-    from uuid import UUID
 
     db = AsyncMock()
     db.begin = MagicMock(return_value=AsyncMock())
@@ -133,7 +145,7 @@ async def test_reclaim_advances_across_empty_page(store, event):
 
 
 @pytest.mark.parametrize("failure", [None, RedisConnectionError("offline")])
-async def test_redis_failure_503(event, failure, monkeypatch):
+async def test_redis_failure_503(event, failure, monkeypatch, producer):
     cache = AsyncMock()
     cache.xadd.side_effect = cache.xadd_batch.side_effect = failure
     cache.xadd.return_value = None
@@ -160,7 +172,7 @@ async def test_redis_failure_503(event, failure, monkeypatch):
         {"message": "bad\0log"},
     ],
 )
-async def test_validate_before_enqueue(event, bad, monkeypatch):
+async def test_validate_before_enqueue(event, bad, monkeypatch, producer):
     cache = AsyncMock()
     monkeypatch.setitem(app.dependency_overrides, get_cache, lambda: cache)
     async with AsyncClient(

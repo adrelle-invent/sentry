@@ -11,6 +11,7 @@ from main import app
 from modules.telemetry.enums import EventLevel
 from modules.telemetry.issue_auditor import ISSUE_AUDIT_INTERVAL_SEC
 from modules.telemetry.models.event import Event
+from modules.telemetry.services.access_key_service import ProducerScope
 from modules.telemetry.services.alert_service import (
     AlertPayload,
     AlertService,
@@ -22,6 +23,7 @@ from modules.telemetry.services.issue_service import (
     IssueService,
     compute_fingerprint,
 )
+from modules.tenancy.deps import get_current_access_key
 
 
 @pytest.mark.asyncio
@@ -42,6 +44,11 @@ async def test_create_single_and_batch_events_routes():
                 "message": "Database timeout",
                 "attributes": {},
             }
+            producer = ProducerScope(
+                uuid.UUID(payload["workspace_id"]),
+                frozenset([uuid.UUID(payload["service_id"])]),
+            )
+            app.dependency_overrides[get_current_access_key] = lambda: producer
             single_resp = await client.post("/api/v1/events", json=payload)
             assert single_resp.status_code == 202
             assert single_resp.json() == {

@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -19,6 +19,7 @@ from modules.telemetry.models.event import Event
 from modules.telemetry.models.issue import Issue
 from modules.telemetry.models.service import Service
 from modules.telemetry.services.access_key_service import generate_access_key
+from modules.users.auth import require_admin
 
 services_router = APIRouter(prefix="/services")
 access_keys_router = APIRouter(prefix="/access-keys")
@@ -96,6 +97,7 @@ async def list_services(
 
 @services_router.post(
     "",
+    dependencies=[Depends(require_admin)],
     status_code=status.HTTP_201_CREATED,
     response_model=ServiceResponse,
 )
@@ -145,7 +147,11 @@ async def find_service(db: SessionDep, service_id: UUID):
     return service
 
 
-@services_router.patch("/{service_id}", response_model=ServiceResponse)
+@services_router.patch(
+    "/{service_id}",
+    dependencies=[Depends(require_admin)],
+    response_model=ServiceResponse,
+)
 async def update_service(
     db: TxSessionDep, service_id: UUID, body: ServiceUpdate
 ):
@@ -159,7 +165,9 @@ async def update_service(
     return await save_service(db, service)
 
 
-@services_router.delete("/{service_id}", status_code=204)
+@services_router.delete(
+    "/{service_id}", dependencies=[Depends(require_admin)], status_code=204
+)
 async def delete_service(db: TxSessionDep, service_id: UUID):
     service = await find_service(db, service_id)
     for model in (Event, Issue):

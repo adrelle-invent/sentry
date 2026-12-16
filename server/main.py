@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 
 import models  # noqa: F401
 from core.config import settings
@@ -15,6 +15,7 @@ from modules.telemetry.workspace_router import (
     access_keys_router,
     services_router,
 )
+from modules.users.auth import auth_router, require_admin
 from modules.users.router import users_router
 
 configure_logging()
@@ -34,6 +35,7 @@ def create_app() -> FastAPI:
 
 
 def _register_routes(app: FastAPI) -> None:
+    app.include_router(auth_router, prefix="/api/v1", tags=["auth"])
     app.include_router(events_router, prefix="/api/v1", tags=["events"])
     app.add_api_route(
         "/v1/events/trends",
@@ -46,9 +48,17 @@ def _register_routes(app: FastAPI) -> None:
     app.include_router(workspace_router, prefix="/api/v1", tags=["workspace"])
     app.include_router(services_router, prefix="/api/v1", tags=["services"])
     app.include_router(
-        access_keys_router, prefix="/api/v1", tags=["access-keys"]
+        access_keys_router,
+        prefix="/api/v1",
+        tags=["access-keys"],
+        dependencies=[Depends(require_admin)],
     )
-    app.include_router(users_router, prefix="/api/v1", tags=["users"])
+    app.include_router(
+        users_router,
+        prefix="/api/v1",
+        tags=["users"],
+        dependencies=[Depends(require_admin)],
+    )
 
     @app.get("/healthz")
     @limiter.exempt

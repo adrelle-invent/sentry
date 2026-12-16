@@ -5,7 +5,7 @@
 @logId = a8c2c449-d33a-460f-ba7e-330e52222420
 @workspaceId = 6ef3652a-d76a-4792-9d2b-d9935de82ca0
 @serviceId = 88de722a-92b9-493c-a2e9-7cf65287bb00
-@accessKey = sk_GU3DGb8577f0beac4d8a43d5e335db4edfb9ef4eb4993ad9ccf7b415bd4c28646e992
+@accessKey = {{$dotenv SENTRY_INGEST_KEY}}
 
 ### Health Check
 GET {{baseUrl}}/healthz

@@ -1,7 +1,9 @@
 import asyncio
 import hashlib
+import os
 import uuid
 from datetime import UTC, datetime
+from getpass import getpass
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,6 +12,7 @@ import models  # noqa: F401
 from common.str.slugify import slugify
 from core.database import async_session_factory
 from core.logger import get_logger
+from core.security import get_password_hash
 from modules.telemetry.models.access_key import AccessKey
 from modules.telemetry.models.service import (
     Service,
@@ -29,7 +32,6 @@ SEED_WORKSPACE_NAME = "AD. Sentry"
 SEED_WORKSPACE_SLUG = slugify(SEED_WORKSPACE_NAME)
 
 SEED_USER_EMAIL = "test@example.com"
-SEED_USER_PASSWORD = "password"
 SEED_USER_FIRST = "John"
 SEED_USER_LAST = "Doe"
 
@@ -39,9 +41,15 @@ SEED_SERVICE_SLUG = "svc_sentry_api"
 SEED_ACCESS_KEY_NAME = "private_access_key"
 
 
-def _hash_password(raw: str) -> str:
-    """SHA-256 hex digest (no bcrypt installed). Replace with bcrypt in prod."""
-    return hashlib.sha256(raw.encode()).hexdigest()
+def seed_password_hash() -> str:
+    password = os.environ.get("SEED_USER_PASSWORD") or getpass(
+        "Seed owner password: "
+    )
+    if len(password) < 12:
+        raise ValueError(
+            "Use at least 12 characters for the seed owner password"
+        )
+    return get_password_hash(password)
 
 
 async def run_seed() -> None:
@@ -80,7 +88,7 @@ async def _seed_workspace(db: AsyncSession) -> None:
             id=uuid.uuid4(),
             workspace_id=workspace.id,
             email=SEED_USER_EMAIL,
-            password=_hash_password(SEED_USER_PASSWORD),
+            password=seed_password_hash(),
             first_name=SEED_USER_FIRST,
             last_name=SEED_USER_LAST,
             avatar_url="",
@@ -94,6 +102,12 @@ async def _seed_workspace(db: AsyncSession) -> None:
             "seed_user_created", email=SEED_USER_EMAIL, role=UserRole.owner
         )
     else:
+        if (
+            user.workspace_id == workspace.id
+            and user.role == UserRole.owner
+            and user.password == hashlib.sha256(b"password").hexdigest()
+        ):
+            user.password = seed_password_hash()
         logger.info("seed_user_exists", email=SEED_USER_EMAIL)
 
     # ---- Service ----------------------------------------------------------

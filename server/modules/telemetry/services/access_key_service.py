@@ -1,61 +1,78 @@
 import hashlib
 import hmac
 import secrets
+from collections.abc import Iterable
+from dataclasses import dataclass
+from uuid import UUID
 
-from fastapi import HTTPException, Security, status
-from fastapi.security import APIKeyHeader
+from sqlalchemy import and_, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.cache import cache
+from core.exceptions import AppError
+from modules.telemetry.enums import ServiceStatus
+from modules.telemetry.models.access_key import AccessKey, access_key_services
+from modules.telemetry.models.service import Service
+from modules.telemetry.schemas.event import EventCreate
 
-api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+PREFIX_LENGTH = 8
 
 
 def generate_access_key() -> tuple[str, str, str]:
-    """
-    Returns (full_key, prefix, key_hash).
-    full_key is only available at seed time — log it once, never stored.
-    """
-    token = secrets.token_urlsafe(32)
-    full_key = f"sk_{token}"
-    prefix = full_key[:8]
-    key_hash = hashlib.sha256(full_key.encode()).hexdigest()
-    return full_key, prefix, key_hash
+    """Return the one-time secret, its lookup prefix and the stored digest."""
+    full_key = f"sk_{secrets.token_urlsafe(32)}"
+    return (
+        full_key,
+        full_key[:PREFIX_LENGTH],
+        hashlib.sha256(full_key.encode()).hexdigest(),
+    )
 
 
-async def verify_api_key(api_key: str = Security(api_key_header)) -> dict:
-    if not api_key:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing API Key",
+@dataclass(frozen=True)
+class ProducerScope:
+    workspace_id: UUID
+    service_ids: frozenset[UUID]
+
+    def require_access(self, events: Iterable[EventCreate]) -> None:
+        if any(
+            event.workspace_id != self.workspace_id
+            or event.service_id not in self.service_ids
+            for event in events
+        ):
+            raise AppError("Service access denied", 403, "SERVICE_FORBIDDEN")
+
+
+async def load_scope(db: AsyncSession, raw_key: str) -> ProducerScope | None:
+    """Read the key and its current assignments together, once per request."""
+    assignments = access_key_services.c
+    stmt = (
+        select(AccessKey.workspace_id, AccessKey.key_hash, Service.id)
+        .select_from(AccessKey)
+        .outerjoin(
+            access_key_services, assignments.access_key_id == AccessKey.id
         )
-
-    # 1. Extract prefix (assuming prefix is the first 8 characters, e.g., 'sk_12345')
-    if len(api_key) < 8:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid API Key format",
+        .outerjoin(
+            Service,
+            and_(
+                Service.id == assignments.service_id,
+                Service.workspace_id == AccessKey.workspace_id,
+                Service.status == ServiceStatus.active,
+            ),
         )
-    
-    prefix = api_key[:8]
-    redis_key = f"apikey:prefix:{prefix}"
-
-    # 2. Fetch the stored hash from Redis
-    stored_hash = await cache.get(redis_key)
-    if not stored_hash:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid API Key",
+        .where(
+            AccessKey.key_prefix == raw_key[:PREFIX_LENGTH],
+            AccessKey.is_active.is_(True),
+            AccessKey.expires_at.is_(None)
+            | (AccessKey.expires_at > func.now()),
         )
-
-    # 3. Hash the incoming key to compare against the stored hash
-    incoming_hash = hashlib.sha256(api_key.encode()).hexdigest()
-
-    # 4. Use constant-time comparison to prevent timing attacks
-    if not hmac.compare_digest(incoming_hash, stored_hash):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid API Key",
-        )
-
-    # Optional: Fetch associated metadata (e.g., user_id, scopes) from Redis if stored as a hash or JSON
-    return {"prefix": prefix, "status": "authenticated"}
+    )
+    digest = hashlib.sha256(raw_key.encode()).hexdigest()
+    workspace = None
+    services = set()
+    for owner, stored, service in await db.execute(stmt):
+        if hmac.compare_digest(digest, stored):
+            if workspace is not None and owner != workspace:
+                return None
+            workspace = owner
+            if service is not None:
+                services.add(service)
+    return ProducerScope(workspace, frozenset(services)) if workspace else None
