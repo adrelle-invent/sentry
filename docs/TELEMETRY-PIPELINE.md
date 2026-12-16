@@ -93,13 +93,27 @@ The worker consumes up to 500 entries per read. Redis 8.2 or later is required f
 
 ## Issue worker
 
-The Compose service named `issue_auditor` is the issue grouping worker. It drains batches of 500 ungrouped error and fatal events and sleeps two seconds when idle. It uses row locks, per-service serialization and a unique workspace/service/fingerprint constraint. Evidence retains the latest sample trace and attributes. There is no assignment or resolution workflow in live mode.
+The Compose service named `issue_auditor` is the issue grouping worker. It drains batches of 500 ungrouped error and fatal events and sleeps two seconds when idle. It uses row locks, per-service serialization and a unique workspace/service/fingerprint constraint. Evidence retains the latest sample trace and attributes.
 
 Priority is an operational heuristic, capped at 10. The base is 5 for errors and 8 for fatal events. Each tenfold increase in lifetime occurrences adds one point. The error-free metric measures the share of persisted workspace events without error or fatal level in the last 24 hours. A window without events has no score. `ERROR_FREE_TARGET` defaults to 99.9 percent. This metric cannot establish request success, availability, or a contractual uptime SLA.
 
+### Issue resolution and regression
+
+Apply Alembic revision `7ac31e5129b6` before deploying the updated API and workers. Building the partial occurrence index on a populated events table can block writes. Schedule the upgrade accordingly. Existing resolved rows use their last update time as the initial resolution boundary. Downgrading this revision drops activity history.
+
+The Issues page filters by All, Open or Resolved. The same status filter applies to PDF exports. Signed-in members can inspect resolution history. Owners and admins can resolve an open issue with an optional note of up to 2,000 characters. The resolving user can undo within ten seconds. An administrator can reopen a resolved issue later using Actions. An undo records a new activity and restores the prior regression indicator. Status changes preserve the actual last occurrence time.
+
+- `GET /api/v1/issues?status=resolved` filters before the result limit. Omit status for all issues.
+- `GET /api/v1/issues/{issue_id}/activity` returns current status, version, permissions and up to 50 newest activities. Pass the oldest displayed version as `before` for earlier entries.
+- `POST /api/v1/issues/{issue_id}/activity` accepts the current integer version and an action of `resolve`, `undo` or `reopen`. Only resolve accepts a note. A stale version or expired undo returns 409. Refresh the issue before trying another action.
+
+The grouping worker locks the issue and considers persisted occurrences strictly after the most recent resolution. Five distinct events spanning at most ten minutes reopen it. Stable producer idempotency keys prevent retries from counting twice. The worker queries both sides of new event times to account for late arrivals. It skips the recurrence query for open issues. A regression, its history entry and the alert intent commit together. Earlier notes remain available.
+
+Run `bash infra/test-workers.sh` to exercise authorization, concurrent resolution, stale versions, undo expiry, late events, duplicate deliveries and alert counts in disposable containers.
+
 ## Notification and analysis delivery
 
-New fatal issues and the first crossing of ten occurrences enqueue an alert in the same database transaction as issue changes. One batch meeting both conditions produces one alert. The outbox worker claims jobs with a 90-second lease, then performs I/O outside the database transaction. Delivery failures retry after 5, 10, 20 and 40 seconds. Monitor failed jobs after the fifth attempt. A crash after provider acceptance and before the publish update can cause a duplicate. Published means channel acceptance, including the default log channel. The Twilio adapter requires provider credentials, a sending number and a destination.
+Regressions, new fatal issues and the first crossing of ten occurrences enqueue an alert in the same database transaction as issue changes. Overlapping triggers for the same issue in one batch produce one alert. The outbox worker claims jobs with a 90-second lease, then performs I/O outside the database transaction. Delivery failures retry after 5, 10, 20 and 40 seconds. Monitor failed jobs after the fifth attempt. A crash after provider acceptance and before the publish update can cause a duplicate. Published means channel acceptance, including the default log channel. The Twilio adapter requires provider credentials, a sending number and a destination.
 
 AI analysis is disabled by default. Set `ISSUE_AI_MODEL`, `ISSUE_AI_API_KEY` and optionally `ISSUE_AI_BASE_URL` in the worker environment to opt in. The default adapter uses OpenAI-compatible chat completions and JSON output. Other providers can implement `IssueAnalyzer`. Only the issue title, endpoint without query string, method, severity and occurrence count enter the prompt. Titles and paths may contain sensitive data. Redact these upstream before enabling external inference. Analysis runs on new issues and first threshold crossings. No automatic historical backfill runs. AI output cannot change counts, priority, alert decisions or the error-free metric.
 

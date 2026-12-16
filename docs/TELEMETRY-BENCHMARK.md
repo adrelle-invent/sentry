@@ -111,3 +111,7 @@ Use the profile command above with 3,000 or 6,000 batches. The runs drained in 3
 The runner issues a disposable API key for the four benchmark services. Earlier runs predate the authorization lookup. With `BATCHES=1000 BATCHES_PER_SECOND=80`, the local run accepted all 100,000 events without retries at 7,730 events/s, HTTP p95 116.84 ms. The pipeline drained in 16.447 seconds with all counts reconciled. This is a short burst measurement.
 
 With `RECOVERY=1 BATCHES=100`, a PostgreSQL share lock blocked event inserts for 15 seconds while allowing key verification. The worker was stopped with 100 pending entries. The replacement drained all 10,000 events in 40.562 seconds from test start. All 100 errors linked to four issues. Both the stream and pending list ended empty.
+
+## Issue lifecycle check
+
+After revision `7ac31e5129b6`, the authenticated 100,000-event burst at 80 batches/s accepted 6,772 events/s without retries, compared with 7,730 in the prior run. HTTP p95 was 165.79 ms. The workload drained in 17.444 seconds with all 100,000 event rows and counter totals reconciled, 1,000 errors linked to four issues, and no pending entries. This workload exercises open issues only. It does not measure regression-heavy traffic. The runs were single samples on a shared host, so the difference cannot be attributed to one change.

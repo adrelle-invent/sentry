@@ -28,10 +28,10 @@ Keep Dashboard for current health. Add service objectives to service detail. Sta
 | --- | --- | --- |
 | [HTTP ingestion](../server/modules/telemetry/router.py) | Service-scoped API keys, single and batch routes, schema validation, whole-batch rejection and mixed-batch tests | Count rejections separately from worker discards |
 | [Event processing](../server/modules/telemetry/worker.py) | Redis consumer groups, PostgreSQL persistence and deduplication, pending work recovery | Quantify loss and recovery under faults. Define replay behavior after expiry |
-| [Issue grouping](../server/modules/telemetry/services/issue_service.py) | Fingerprint grouping, occurrence counts, evidence and optional analysis | Admin actions, durable history, regression detection and UI |
+| [Issue grouping](../server/modules/telemetry/services/issue_service.py) | Grouping, status filters, versioned resolution history, admin controls and automatic regressions | Similarity lookup across different fingerprints |
 | [Metrics](../server/modules/telemetry/services/metrics.py) | Transactional counter slots, fixed objectives, on-demand multi-window burn signals, trends and reports | Service overrides, scheduled evaluation, incident state and durable rollups |
-| [Delivery](../server/modules/telemetry/outbox_worker.py) | Transactional jobs and retries for fatal issues and first crossing of ten lifetime occurrences, log and Twilio channels | Transition-based alerts, recipient preferences, in-app and email delivery |
-| [Historical search](../server/modules/telemetry/models/issue.py) | Nullable 1,536-dimensional issue vector and keyword search in the router | Populate vectors, query neighbors, display prior resolutions and evaluate relevance |
+| [Delivery](../server/modules/telemetry/outbox_worker.py) | Transactional jobs and retries for regressions, fatal issues and first crossing of ten lifetime occurrences, log and Twilio channels | SLO incident alerts, recipient preferences, in-app and email delivery |
+| [Historical search](../server/modules/telemetry/models/issue.py) | Nullable 1,536-dimensional issue vector and keyword search in the router | Populate vectors, query neighbors, display fixes from related issues and evaluate relevance |
 
 ## Target architecture
 
@@ -101,7 +101,7 @@ Start with 90 days total and measure compressed bytes per event before consideri
 | Phase | Deliverable | Evidence to move on |
 | --- | --- | --- |
 | 0. Throughput and recovery | Reproduce the isolated k6 baseline, profile the limiting stage, then test malformed inputs and worker restarts | Record hardware, offered and accepted rates, drain time, rejects and final counts. Reconcile retries and document any loss |
-| 1. Issue recovery | Resolve, undo, reopen, notes, history and exact recurrence | Four events stay resolved. A fifth in-window reopens once. Duplicate, stale, concurrent and unauthorized actions pass tests |
+| 1. Issue recovery (implemented) | Resolve, undo, reopen, notes, history and exact recurrence | Four events stay resolved. A fifth in-window reopens once. Duplicate, stale, concurrent and unauthorized actions pass tests |
 | 2. Reliability monitoring | Service overrides, shared burn rules and incident timeline | Replay spikes, sustained failures, low traffic and recovery. Verify one incident per objective |
 | 3. Delivery | In-app and email preferences through the outbox | Simulate provider failure, retries and worker restart. Verify recipient isolation |
 | 4. History | Durable rollups, verified archives and expiry | Compare 30-day reports and issue totals before and after expiry. Restore a sample partition |
