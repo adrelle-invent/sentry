@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -25,7 +26,12 @@ services_router = APIRouter(prefix="/services")
 access_keys_router = APIRouter(prefix="/access-keys")
 
 
-class ServiceUpdate(BaseModel):
+class Targets(BaseModel):
+    success_target: Decimal | None = Field(None, gt=0, lt=100, decimal_places=3)
+    latency_target: Decimal | None = Field(None, gt=0, lt=100, decimal_places=3)
+
+
+class ServiceUpdate(Targets):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     name: str | None = Field(None, min_length=1, max_length=100)
     slug: str | None = Field(None, min_length=1, max_length=36)
@@ -33,7 +39,7 @@ class ServiceUpdate(BaseModel):
     status: ServiceStatus | None = None
 
 
-class ServiceCreate(BaseModel):
+class ServiceCreate(Targets):
     model_config = ConfigDict(str_strip_whitespace=True)
     workspace_id: UUID
     name: str = Field(..., min_length=1, max_length=100)
@@ -43,6 +49,8 @@ class ServiceCreate(BaseModel):
 
 
 class ServiceResponse(BaseModel):
+    success_target: float | None = None
+    latency_target: float | None = None
     id: UUID
     workspace_id: UUID
     name: str
@@ -110,6 +118,8 @@ async def create_service(db: TxSessionDep, body: ServiceCreate):
         slug=computed_slug,
         environment=body.environment,
         status=body.status,
+        success_target=body.success_target,
+        latency_target=body.latency_target,
     )
     db.add(service)
     return await save_service(db, service)
@@ -157,7 +167,7 @@ async def update_service(
 ):
     service = await find_service(db, service_id)
     for field, value in body.model_dump(exclude_unset=True).items():
-        if value is None:
+        if value is None and field not in Targets.model_fields:
             raise HTTPException(422, f"{field} cannot be null")
         setattr(
             service, field, service_slug(value) if field == "slug" else value

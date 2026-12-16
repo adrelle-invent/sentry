@@ -55,11 +55,30 @@ def percentile_upper(counts: Counter, percentile: int):
     )
 
 
-def summarize(counts: Counter):
+def targets(service=None):
+    return (
+        (
+            service.success_target or SUCCESS_TARGET,
+            service.latency_target or Decimal(LATENCY_TARGET),
+        )
+        if service
+        else (SUCCESS_TARGET, Decimal(LATENCY_TARGET))
+    )
+
+
+def objectives(success, latency):
+    return {
+        **OBJECTIVES,
+        "success_percent": float(success),
+        "latency_percent": float(latency),
+    }
+
+
+def summarize(counts: Counter, success=SUCCESS_TARGET, latency=LATENCY_TARGET):
     n = counts["requests"]
     failed = counts["failures"]
     fast = counts[f"le_{LATENCY_MS}"]
-    budget = Decimal(n) * (100 - SUCCESS_TARGET) / 100
+    budget = Decimal(n) * (100 - success) / 100
     return {
         "events": counts["events"],
         "errors": counts["error_count"] + counts["fatal_count"],
@@ -69,16 +88,18 @@ def summarize(counts: Counter):
         "success_percent": 100 * (n - failed) / n if n else None,
         "latency_percent": 100 * fast / n if n else None,
         "success_met": failed <= budget if n else None,
-        "latency_met": fast * 100 >= n * LATENCY_TARGET if n else None,
+        "latency_met": fast * 100 >= n * latency if n else None,
         "budget_used_percent": float(100 * failed / budget) if budget else None,
         "failures_allowed": int(budget) if n else None,
         **{f"p{p}_ms": percentile_upper(counts, p) for p in (50, 95, 99)},
     }
 
 
-def burn_signal(windows: dict[int, Counter], *, latency: bool):
+def burn_signal(
+    windows: dict[int, Counter], *, latency: bool, target: Decimal | None = None
+):
     """Compare traffic-weighted bad request fractions to the objective budget."""
-    target = Decimal(LATENCY_TARGET) if latency else SUCCESS_TARGET
+    target = target or (Decimal(LATENCY_TARGET) if latency else SUCCESS_TARGET)
     rates = {}
     for minutes in BURN_WINDOWS:
         counts = windows.get(minutes, Counter())
@@ -133,7 +154,12 @@ async def report(
     start, end, step, size = window(period, datetime.now(UTC))
     m = service_metrics.c
     selected = select(
-        Service.id, Service.name, Service.slug, Service.environment
+        Service.id,
+        Service.name,
+        Service.slug,
+        Service.environment,
+        Service.success_target,
+        Service.latency_target,
     ).where(Service.workspace_id == dashboard_workspace_id())
     if service_id:
         selected = selected.where(Service.id == service_id)
@@ -189,27 +215,34 @@ async def report(
     for s in services:
         totals.update(current[s.id])
         prior.update(previous[s.id])
+        success, latency = targets(s)
         rows.append(
             {
                 "service_id": s.id,
                 "name": s.name,
                 "slug": s.slug,
                 "environment": s.environment,
+                "objectives": objectives(success, latency),
                 "burn": {
-                    "success": burn_signal(recent[s.id], latency=False),
-                    "latency": burn_signal(recent[s.id], latency=True),
+                    "success": burn_signal(
+                        recent[s.id], latency=False, target=success
+                    ),
+                    "latency": burn_signal(
+                        recent[s.id], latency=True, target=latency
+                    ),
                 },
-                "current": summarize(current[s.id]),
-                "previous": summarize(previous[s.id]),
+                "current": summarize(current[s.id], success, latency),
+                "previous": summarize(previous[s.id], success, latency),
             }
         )
+    overall = targets(services[0] if service_id and services else None)
     return {
         "period": period,
         "start": start,
         "end": end,
-        "objectives": OBJECTIVES,
-        "current": summarize(totals),
-        "previous": summarize(prior),
+        "objectives": objectives(*overall),
+        "current": summarize(totals, *overall),
+        "previous": summarize(prior, *overall),
         "services": rows,
         "trend": [
             point(start + i * step, counts) for i, counts in enumerate(trend)
