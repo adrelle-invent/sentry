@@ -157,6 +157,7 @@ export interface BurnSignal {
 }
 
 export interface ServiceReport {
+  objectives?: Report["objectives"];
   burn?: { success: BurnSignal; latency: BurnSignal };
   service_id: string;
   name: string;
@@ -417,7 +418,7 @@ export const api = {
   ) => fetchApi<Service>("/services", { method: "POST", body }),
   updateService: (
     id: string,
-    body: Partial<Pick<Service, "name" | "slug" | "environment" | "status">>,
+    body: Partial<Pick<Service, "name" | "slug" | "environment" | "status" | "success_target" | "latency_target">>,
   ) => fetchApi<Service>(`/services/${id}`, { method: "PATCH", body }),
   deleteService: (id: string) =>
     fetchApi<void>(`/services/${id}`, { method: "DELETE" }),
@@ -466,6 +467,8 @@ interface WorkspaceRecord {
 }
 
 export interface Service extends WorkspaceRecord {
+  success_target?: number | null;
+  latency_target?: number | null;
   name: string;
   slug: string;
   environment: "development" | "staging" | "production";

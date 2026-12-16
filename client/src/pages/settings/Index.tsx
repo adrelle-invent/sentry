@@ -227,6 +227,18 @@ function Fields({ editor, services }: { editor: Editor; services: Service[] }) {
             ))}
           </select>
         </label>
+        <p className="card-description">Leave targets blank to use the 30-day defaults.</p>
+        {(["success_target", "latency_target"] as const).map((key) => (
+          <label key={key} className="form-group">
+            <span className="form-label">
+              {key === "success_target" ? "Successful requests (%)" : "Requests within 500 ms (%)"}
+            </span>
+            <input className="form-input" name={key} type="number"
+              min="0.001" max="99.999" step="0.001"
+              placeholder={key === "success_target" ? "99.9" : "95"}
+              defaultValue={s?.[key] ?? ""} />
+          </label>
+        ))}
         <label className="flex items-center gap-2">
           <input
             type="checkbox"
@@ -375,6 +387,8 @@ export default function WorkspaceSettings() {
           const body = {
             name: field("name"),
             slug: field("slug") || undefined,
+            success_target: field("success_target") ? Number(field("success_target")) : null,
+            latency_target: field("latency_target") ? Number(field("latency_target")) : null,
             environment: field("environment") as Service["environment"],
             status: active ? ("active" as const) : ("inactive" as const),
           };

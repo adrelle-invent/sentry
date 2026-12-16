@@ -65,7 +65,7 @@ function exportCsv(report: Report) {
       "Budget used %",
       "Standing",
     ],
-    ...report.services.map(({ slug, environment, current: m }) => [
+    ...report.services.map(({ slug, environment, current: m, objectives = report.objectives }) => [
       slug,
       environment,
       report.start,
@@ -76,10 +76,10 @@ function exportCsv(report: Report) {
       m.failures,
       m.client_errors,
       m.success_percent,
-      report.objectives.success_percent,
-      report.objectives.latency_ms,
+      objectives.success_percent,
+      objectives.latency_ms,
       m.latency_percent,
-      report.objectives.latency_percent,
+      objectives.latency_percent,
       ...[m.p50_ms, m.p95_ms, m.p99_ms].map(
         (ms) => ms ?? (m.requests ? ">10000" : ""),
       ),
@@ -189,7 +189,7 @@ function Summary({ report }: { report: Report }) {
             </span>
           </div>
           <p className="card-description">
-            Target {o.success_percent}% successful requests and{" "}
+            Overall target {o.success_percent}% successful requests and{" "}
             {o.latency_percent}% within {o.latency_ms} ms over {o.window_days}{" "}
             days.{" "}
             {report.period !== "30d" && "This shorter window is a preview."}
@@ -243,6 +243,7 @@ function Summary({ report }: { report: Report }) {
                           }
                         >
                           {percent(c.success_percent)}
+                          <div className="text-xs text-neutral-foreground">Goal {(s.objectives ?? o).success_percent}%</div>
                         </td>
                         <td
                           className={
@@ -252,6 +253,7 @@ function Summary({ report }: { report: Report }) {
                           }
                         >
                           {percent(c.latency_percent)}
+                          <div className="text-xs text-neutral-foreground">Goal {(s.objectives ?? o).latency_percent}%</div>
                         </td>
                         <td>{latency(c.p95_ms, c.requests)}</td>
                         <td>
