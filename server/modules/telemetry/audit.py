@@ -1,4 +1,5 @@
 from io import BytesIO
+from typing import Literal
 from uuid import UUID
 from xml.sax.saxutils import escape
 
@@ -20,6 +21,7 @@ SEVERITIES = {"critical": "CRI", "medium": "MED", "low": "LOW"}
 
 class AuditFilters(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    status: Literal["open", "resolved"] | None = None
     id: str | None = None
     severity: str | None = None
     category: str | None = None
@@ -34,6 +36,8 @@ class ExportRequest(BaseModel):
 
 def issue_query(filters: AuditFilters):
     stmt = select(Issue).where(Issue.workspace_id == dashboard_workspace_id())
+    if filters.status:
+        stmt = stmt.where(Issue.status == filters.status)
     if filters.id:
         stmt = stmt.where(
             cast(Issue.id, String).icontains(filters.id, autoescape=True)
@@ -66,6 +70,9 @@ def audit_item(issue: Issue):
     return {
         "id": str(issue.id),
         "title": issue.title,
+        "status": issue.status or "open",
+        "is_regression": bool(issue.is_regression),
+        "version": issue.version or 0,
         "timestamp": issue.last_seen_at.isoformat(),
         "severity": SEVERITIES.get(severity, severity.upper()),
         "category": issue.category or "Unknown",
@@ -95,7 +102,7 @@ def render_pdf(items: list[dict]) -> bytes:
     for item in items:
         story.append(Paragraph(escape(item["title"]), styles["Heading2"]))
         for key, value in item.items():
-            if key == "title" or value == "" or value == []:
+            if key in ("title", "version") or value == "" or value == []:
                 continue
             if key == "evidence":
                 value = ", ".join(map(str, value["request_ids"]))

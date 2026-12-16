@@ -6,6 +6,7 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     JSON,
     UUID,
+    Boolean,
     DateTime,
     Float,
     ForeignKey,
@@ -14,6 +15,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -54,6 +56,11 @@ class Issue(Base, UUIDMixin, TimestampMixin, TenancyMixin):
     status: Mapped[str] = mapped_column(
         String(30), nullable=False, server_default="open"
     )
+    version: Mapped[int] = mapped_column(server_default="0")
+    resolved_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+    is_regression: Mapped[bool] = mapped_column(Boolean, server_default=false())
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     endpoint: Mapped[str | None] = mapped_column(String(512), nullable=True)
     method: Mapped[str | None] = mapped_column(String(10), nullable=True)
@@ -68,7 +75,6 @@ class Issue(Base, UUIDMixin, TimestampMixin, TenancyMixin):
         DateTime(timezone=True),
         nullable=False,
         server_default=func.now(),
-        onupdate=func.now(),
     )
     scenario: Mapped[str | None] = mapped_column(Text, nullable=True)
     severity: Mapped[str | None] = mapped_column(String(30), nullable=True)
@@ -90,3 +96,19 @@ class Issue(Base, UUIDMixin, TimestampMixin, TenancyMixin):
         back_populates="issue",
         cascade="all, delete-orphan",
     )
+
+
+class IssueActivity(Base, TenancyMixin):
+    __tablename__ = "issue_activity"
+
+    issue_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("issues.id", ondelete="CASCADE"), primary_key=True
+    )
+    version: Mapped[int] = mapped_column(primary_key=True)
+    action: Mapped[str] = mapped_column(String(16))
+    # Preserve attribution after a user is removed from the workspace.
+    actor_id: Mapped[uuid.UUID | None]
+    actor_name: Mapped[str | None] = mapped_column(String(201))
+    note: Mapped[str | None] = mapped_column(Text)
+    was_regression: Mapped[bool]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

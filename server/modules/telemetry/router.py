@@ -1,7 +1,7 @@
 import asyncio
 import json
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -29,10 +29,12 @@ from modules.telemetry.schemas.event import (
     EventResponse,
     PaginatedEventsResponse,
 )
+from modules.telemetry.services import lifecycle
 from modules.telemetry.services.event_service import EventService
 from modules.telemetry.services.metrics import Period, report, window
 from modules.tenancy.deps import ProducerDep
-from modules.users.auth import require_admin
+from modules.users.auth import current_user, require_admin
+from modules.users.models import User
 
 router = APIRouter(prefix="/events")
 
@@ -311,10 +313,15 @@ async def list_issues(
     severity: str | None = None,
     category: str | None = None,
     endpoint: str | None = None,
+    status: Literal["open", "resolved"] | None = None,
     limit: int = Query(default=20, ge=1, le=100),
 ):
     filters = AuditFilters(
-        id=id, severity=severity, category=category, endpoint=endpoint
+        status=status,
+        id=id,
+        severity=severity,
+        category=category,
+        endpoint=endpoint,
     )
     result = await db.execute(issue_query(filters).limit(limit))
     return {"items": [audit_item(issue) for issue in result.scalars().all()]}
@@ -341,3 +348,25 @@ async def search_issues(
         "items": [audit_item(issue) for issue in result.scalars().all()],
         "query": body.query,
     }
+
+
+@issues_router.get("/{issue_id}/activity")
+async def issue_history(
+    issue_id: UUID,
+    db: TxSessionDep,
+    user: Annotated[User, Depends(current_user)],
+    before: int | None = Query(default=None, ge=1),
+):
+    issue = await lifecycle.get_issue(db, user, issue_id)
+    return await lifecycle.history(db, user, issue, before)
+
+
+@issues_router.post("/{issue_id}/activity")
+async def change_issue(
+    issue_id: UUID,
+    body: lifecycle.Change,
+    db: TxSessionDep,
+    actor: Annotated[User, Depends(require_admin)],
+):
+    issue = await lifecycle.change_status(db, actor, issue_id, body)
+    return await lifecycle.history(db, actor, issue)

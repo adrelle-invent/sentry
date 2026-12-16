@@ -52,7 +52,7 @@ async def login(request: Request, db: SessionDep, body: Login):
     }
 
 
-async def require_admin(
+async def current_user(
     db: TxSessionDep,
     credentials: Annotated[
         HTTPAuthorizationCredentials | None, Depends(bearer)
@@ -74,7 +74,15 @@ async def require_admin(
     )
     if user is None:
         raise UnauthorizedError()
-    if user.role not in (UserRole.admin, UserRole.owner):
+    return user
+
+
+def can_manage(user: User) -> bool:
+    return user.role in (UserRole.admin, UserRole.owner)
+
+
+async def require_admin(user: Annotated[User, Depends(current_user)]) -> User:
+    if not can_manage(user):
         raise AppError(
             "Workspace administrator required", 403, "ADMIN_REQUIRED"
         )

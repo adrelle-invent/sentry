@@ -73,3 +73,4 @@ run_api alembic upgrade head
 sql "DELETE FROM events WHERE idempotency_key LIKE 'split-%'"
 [[ $(sql 'SELECT sum(events) FROM service_metrics') == 1006 ]]
 echo 'PASS: populated rollback, upgrade, and legacy deletion'
+run_api python -m scripts.validate_lifecycle

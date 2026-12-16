@@ -37,6 +37,12 @@ class Event(Base, UUIDMixin, TenancyMixin):
                 "issue_id IS NULL AND level IN ('error','fatal')"
             ),
         ),
+        Index(
+            "ix_events_issue_time",
+            "issue_id",
+            "occurred_at",
+            postgresql_where=text("issue_id IS NOT NULL"),
+        ),
         UniqueConstraint(
             "workspace_id",
             "idempotency_key",
