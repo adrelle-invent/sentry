@@ -13,7 +13,11 @@ from core.config import settings
 from core.database import async_session_factory as factory
 from core.security import create_access_token
 from main import app
+from modules.telemetry.issue_auditor import run_issue_audit_once
+from modules.telemetry.models.event import Event
 from modules.telemetry.models.issue import Issue
+from modules.telemetry.models.outbox import OutboxEvent
+from modules.telemetry.worker import persist_batch
 from modules.users.enums import UserRole
 from modules.users.models import User
 
@@ -79,6 +83,74 @@ async def main():
             assert (
                 await db.get(Issue, issue.id)
             ).last_seen_at == issue.last_seen_at
+        start = datetime.now(UTC) - timedelta(hours=1)
+        with patch("modules.telemetry.services.lifecycle.datetime") as clock:
+            clock.now.return_value = start
+            assert (
+                await client.post(path, json=dict(resolve, version=4))
+            ).status_code == 200
+        async with factory() as db:
+            sample = await db.scalar(
+                select(Event).where(Event.issue_id == issue.id).limit(1)
+            )
+
+        async def replay(*minutes):
+            async with factory.begin() as db:
+                await persist_batch(
+                    db,
+                    [
+                        dict(
+                            workspace_id=issue.workspace_id,
+                            service_id=issue.service_id,
+                            message=sample.message,
+                            level=sample.level,
+                            attributes=sample.attributes,
+                            occurred_at=start + timedelta(minutes=m),
+                            idempotency_key=f"regression-{m}",
+                        )
+                        for m in minutes
+                    ],
+                )
+            await asyncio.gather(
+                run_issue_audit_once(factory), run_issue_audit_once(factory)
+            )
+
+        # The fifth event arrives late. First and last are exactly ten minutes apart.
+        await replay(-1, 0, 1, 2, 4, 11, 25)
+        data = (await client.get(path)).json()
+        assert data["status"] == "resolved", data
+        await replay(3, 3)
+        data = (await client.get(path)).json()
+        assert data["status"] == "open" and data["is_regression"]
+        assert data["items"][0]["action"] == "regression"
+        await replay(3, 5)
+        async with factory() as db:
+            alerts = (
+                await db.scalars(
+                    select(OutboxEvent).where(
+                        OutboxEvent.workspace_id == issue.workspace_id,
+                        OutboxEvent.event_type == "issue.alert",
+                    )
+                )
+            ).all()
+            assert (
+                sum(
+                    job.payload["title"].startswith("Regression:")
+                    for job in alerts
+                )
+                == 1
+            )
+        assert (
+            await client.post(path, json=dict(undo, version=5))
+        ).status_code == 409
+        assert (
+            await client.post(path, json=dict(resolve, version=6))
+        ).status_code == 200
+        restored = await client.post(path, json=dict(undo, version=7))
+        assert restored.json()["is_regression"]
+        print(
+            "PASS: stale, sparse, duplicate and late arrivals, single regression alert"
+        )
     print(
         "PASS: admin permissions, concurrent resolve, history, undo expiry, stale changes and manual reopen"
     )

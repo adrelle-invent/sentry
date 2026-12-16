@@ -14,6 +14,7 @@ from modules.telemetry.models.event import Event
 from modules.telemetry.models.issue import Issue
 from modules.telemetry.models.outbox import OutboxEvent
 from modules.telemetry.models.service import Service
+from modules.telemetry.services.regression import reopen_regressions
 
 logger = get_logger(__name__)
 
@@ -109,11 +110,14 @@ class IssueService:
             .with_for_update(key_share=True)
         )
         existing = await db.scalars(
-            select(Issue).where(
+            select(Issue)
+            .where(
                 tuple_(
                     Issue.workspace_id, Issue.service_id, Issue.fingerprint
                 ).in_(list(groups))
             )
+            .order_by(Issue.id)
+            .with_for_update(key_share=True)
         )
         by_key = {
             (i.workspace_id, i.service_id, i.fingerprint): i for i in existing
@@ -126,6 +130,8 @@ class IssueService:
                 .group_by(Issue.service_id)
             )
             numbers = dict(rows.all())
+        candidates = []
+        alerts = {}
         for key, batch in groups.items():
             workspace, service, fp = key
             batch.sort(key=lambda ev: ev.occurred_at or ev.created_at)
@@ -173,23 +179,19 @@ class IssueService:
             crossed = (
                 previous < ALERT_OCCURRENCE_THRESHOLD <= issue.occurrence_count
             )
-            if (created and fatal) or crossed:
-                db.add(
-                    OutboxEvent(
-                        workspace_id=workspace,
-                        event_type="issue.alert",
-                        payload={
-                            "workspace_id": str(workspace),
-                            "service_id": str(service),
-                            "issue_id": str(issue.id),
-                            "issue_number": issue.issue_number,
-                            "title": issue.title,
-                            "severity": issue.severity or "medium",
-                            "occurrence_count": issue.occurrence_count,
-                        },
-                    )
+            if (
+                issue.status == "resolved"
+                and issue.resolved_at
+                and last > issue.resolved_at
+            ):
+                first_new = next(
+                    ev.occurred_at
+                    for ev in batch
+                    if ev.occurred_at > issue.resolved_at
                 )
-                summary["alerts_queued"] += 1
+                candidates.append((issue, first_new, last))
+            if (created and fatal) or crossed:
+                alerts[issue.id] = issue
             if settings.ISSUE_AI_MODEL and (created or crossed):
                 db.add(
                     OutboxEvent(
@@ -198,5 +200,30 @@ class IssueService:
                         payload={"issue_id": str(issue.id)},
                     )
                 )
+        regressions = await reopen_regressions(db, candidates)
+        for issue, _, _ in candidates:
+            if issue.id in regressions:
+                alerts[issue.id] = issue
+        # A regression and a lifetime threshold in one batch share an alert.
+        for issue in alerts.values():
+            db.add(
+                OutboxEvent(
+                    workspace_id=issue.workspace_id,
+                    event_type="issue.alert",
+                    payload={
+                        "workspace_id": str(issue.workspace_id),
+                        "service_id": str(issue.service_id),
+                        "issue_id": str(issue.id),
+                        "issue_number": issue.issue_number,
+                        "title": (
+                            "Regression: " if issue.id in regressions else ""
+                        )
+                        + issue.title,
+                        "severity": issue.severity or "medium",
+                        "occurrence_count": issue.occurrence_count,
+                    },
+                )
+            )
+        summary["alerts_queued"] = len(alerts)
         await db.flush()
         return summary
