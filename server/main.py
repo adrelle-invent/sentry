@@ -7,7 +7,15 @@ from core.lifespan import lifespan
 from core.logger import configure_logging, get_logger
 from core.middleware import register_middlewares
 from core.rate_limiter import limiter
+from modules.telemetry.audit import audit_router
+from modules.telemetry.dashboard import workspace_router
+from modules.telemetry.router import get_event_trends, issues_router
 from modules.telemetry.router import router as events_router
+from modules.telemetry.workspace_router import (
+    access_keys_router,
+    services_router,
+)
+from modules.users.router import users_router
 
 configure_logging()
 logger = get_logger(__name__)
@@ -27,6 +35,20 @@ def create_app() -> FastAPI:
 
 def _register_routes(app: FastAPI) -> None:
     app.include_router(events_router, prefix="/api/v1", tags=["events"])
+    app.add_api_route(
+        "/v1/events/trends",
+        get_event_trends,
+        methods=["GET"],
+        include_in_schema=False,
+    )
+    app.include_router(issues_router, prefix="/api/v1", tags=["issues"])
+    app.include_router(audit_router, prefix="/api/v1", tags=["audit"])
+    app.include_router(workspace_router, prefix="/api/v1", tags=["workspace"])
+    app.include_router(services_router, prefix="/api/v1", tags=["services"])
+    app.include_router(
+        access_keys_router, prefix="/api/v1", tags=["access-keys"]
+    )
+    app.include_router(users_router, prefix="/api/v1", tags=["users"])
 
     @app.get("/healthz")
     @limiter.exempt

@@ -26,8 +26,8 @@ def build_pagination_meta(
     total: int,
     url: URL,
 ) -> dict[str, Any]:
-    next_page = page + size if page + size < total else None
-    prev_page = max(1, page - size) if page > 1 else None
+    next_page = page + 1 if page * size < total else None
+    prev_page = page - 1 if page > 1 else None
 
     def cursor_url(new_page: int | None) -> str | None:
         if new_page is None:
