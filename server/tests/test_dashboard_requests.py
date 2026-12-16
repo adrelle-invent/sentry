@@ -151,10 +151,23 @@ async def test_service_edit_and_delete_guard(dashboard):
     assert response.json()["name"] == "Billing API"
     assert response.json()["status"] == "inactive"
     assert "workspace_id" in str(db.scalar.call_args.args[0].whereclause)
+    response = await client.patch(
+        path, json={"success_target": 99.875, "latency_target": 97}
+    )
+    assert response.json()["success_target"] == 99.875
+    assert response.json()["latency_target"] == 97
+    response = await client.patch(path, json={"success_target": None})
+    assert response.json()["success_target"] is None
+    assert response.json()["latency_target"] == 97
+    for value in (0, 100, 99.9999):
+        response = await client.patch(path, json={"success_target": value})
+        assert response.status_code == 422
     db.scalar.side_effect = [service, uuid4()]
     assert (await client.delete(path)).status_code == 409
+    db.scalar.side_effect = [service, None, None, uuid4()]
+    assert (await client.delete(path)).status_code == 409
     db.delete.assert_not_awaited()
-    db.scalar.side_effect = [service, None, None]
+    db.scalar.side_effect = [service, None, None, None]
     assert (await client.delete(path)).status_code == 204
     db.delete.assert_awaited_once_with(service)
 
