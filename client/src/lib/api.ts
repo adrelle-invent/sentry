@@ -84,7 +84,29 @@ export interface IssueEvidence {
   request_ids: string[];
 }
 
+export type IssueStatus = "open" | "resolved";
+export type IssueAction = "resolve" | "reopen" | "undo";
+export interface IssueHistory {
+  status: IssueStatus;
+  version: number;
+  is_regression: boolean;
+  can_manage: boolean;
+  undo_until: string | null;
+  first_seen_at: string;
+  has_more: boolean;
+  items: {
+    version: number;
+    action: IssueAction | "regression";
+    actor: string | null;
+    note: string | null;
+    created_at: string;
+  }[];
+}
+
 export interface AuditIssue {
+  status?: IssueStatus;
+  is_regression?: boolean;
+  version?: number;
   id: string;
   title: string;
   category: string;
@@ -290,7 +312,17 @@ export const api = {
     return fetchApi<Issue[]>("/events/issues");
   },
 
+  getIssueHistory: (id: string, before?: number) =>
+    fetchApi<IssueHistory>(`/issues/${id}/activity`, { params: { before } }),
+
+  changeIssue: (id: string, action: IssueAction, version: number, note?: string) =>
+    fetchApi<IssueHistory>(`/issues/${id}/activity`, {
+      method: "POST",
+      body: { action, version, note },
+    }),
+
   getAuditIssues: (filters?: {
+    status?: IssueStatus;
     id?: string;
     severity?: string;
     category?: string;
@@ -301,6 +333,7 @@ export const api = {
     }
     const params = new URLSearchParams();
     if (filters) {
+      if (filters.status) params.append("status", filters.status);
       if (filters.id) params.append("id", filters.id);
       if (filters.severity) params.append("severity", filters.severity);
       if (filters.category) params.append("category", filters.category);

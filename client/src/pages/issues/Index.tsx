@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import type { AuditIssue, Reliability } from "@/lib/api";
+import IssueActivity, { StatusBadge, UndoNotice, type UndoTarget } from "./IssueActivity";
+import type { AuditIssue, IssueHistory, IssueStatus, Reliability } from "@/lib/api";
 import {
   AlertTriangle,
   Clock,
@@ -25,6 +26,10 @@ export default function IssuesList() {
   const [refreshing, setRefreshing] = useState(false);
   const [exporting, setExporting] = useState(false);
 
+  const [statusFilter, setStatusFilter] = useState<IssueStatus | "">("");
+  const [undo, setUndo] = useState<UndoTarget>();
+  const [loadError, setLoadError] = useState("");
+
   // Filters State
   const [searchId, setSearchId] = useState("");
   const [severityFilter, setSeverityFilter] = useState("");
@@ -36,6 +41,7 @@ export default function IssuesList() {
     const request = ++latestRequest.current;
     try {
       const filters = {
+        status: statusFilter || undefined,
         id: searchId || undefined,
         severity: severityFilter || undefined,
         category: categoryFilter || undefined,
@@ -46,20 +52,23 @@ export default function IssuesList() {
       if (request !== latestRequest.current) return;
       // Sort issues by risk score desc
       const sorted = data.sort((a, b) => (b.risk_score ?? -1) - (a.risk_score ?? -1));
+      setLoadError("");
       setIssues(sorted);
       
       setSelectedIssue((previous) =>
         sorted.find((issue) => issue.id === previous?.id) ?? sorted[0] ?? null
       );
     } catch (err) {
-      console.error("Failed to load audit issues:", err);
+      if (request === latestRequest.current) {
+        setLoadError(err instanceof Error ? err.message : "Could not load issues.");
+      }
     } finally {
       if (request === latestRequest.current) {
         setLoading(false);
         setRefreshing(false);
       }
     }
-  }, [searchId, severityFilter, categoryFilter, endpointFilter]);
+  }, [searchId, severityFilter, categoryFilter, endpointFilter, statusFilter]);
 
   useEffect(() => {
     latestRequest.current += 1;
@@ -81,7 +90,15 @@ export default function IssuesList() {
     loadIssues();
   };
 
+  function onChanged(issue: AuditIssue, history: IssueHistory) {
+    setUndo(history.undo_until
+      ? { issue, version: history.version, until: history.undo_until }
+      : undefined);
+    void loadIssues();
+  }
+
   const resetFilters = () => {
+    setStatusFilter("");
     setSearchId("");
     setSeverityFilter("");
     setCategoryFilter("");
@@ -97,6 +114,7 @@ export default function IssuesList() {
         payload.issue_ids = [selectedIssue.id];
       } else {
         payload.filters = {
+          status: statusFilter || undefined,
           id: searchId || undefined,
           severity: severityFilter || undefined,
           category: categoryFilter || undefined,
@@ -160,7 +178,7 @@ export default function IssuesList() {
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
             <ShieldAlert className="h-6 w-6 text-accent" />
-            Reliability Audit Explorer
+            Issues
           </h2>
           <p className="text-muted-foreground text-sm">
             Review grouped errors and fatal events, check priority scores, and download audit reports.
@@ -226,6 +244,16 @@ export default function IssuesList() {
         <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
           <Filter className="h-3.5 w-3.5" />
           <span>Search & Filters</span>
+          <div className="segmented-switcher ml-auto" role="group" aria-label="Issue status">
+            {(["", "open", "resolved"] as const).map((value) => (
+              <button key={value} type="button"
+                className={`segmented-tab ${statusFilter === value ? "active" : ""}`}
+                aria-pressed={statusFilter === value}
+                onClick={() => setStatusFilter(value)}>
+                {value === "" ? "All" : value === "open" ? "Open" : "Resolved"}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
           {/* Search ID */}
@@ -287,7 +315,7 @@ export default function IssuesList() {
           </div>
         </div>
 
-        {(searchId || severityFilter || categoryFilter || endpointFilter) && (
+        {(statusFilter || searchId || severityFilter || categoryFilter || endpointFilter) && (
           <div className="flex justify-end">
             <button
               onClick={resetFilters}
@@ -300,12 +328,19 @@ export default function IssuesList() {
         )}
       </div>
 
+      {loadError && <p role="alert" className="form-error">{loadError}</p>}
+      {undo && (
+        <UndoNotice key={undo.issue.id + undo.version} target={undo}
+          onClose={() => setUndo(undefined)}
+          onUndo={() => { setUndo(undefined); void loadIssues(); }} />
+      )}
+
       {/* Main Grid: Left List Explorer, Right Detail Pane */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Side: Issues List (5 Cols) */}
         <div className="lg:col-span-5 flex flex-col gap-3">
           <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-1">
-            Issues List ({issues.length} instances)
+            Issues ({issues.length})
           </div>
 
           {loading ? (
@@ -334,6 +369,7 @@ export default function IssuesList() {
                         {issue.id}
                       </span>
                     </div>
+                    <StatusBadge issue={issue} />
                     <span className="text-[11px] font-bold text-foreground">
                       Priority {issue.risk_score?.toFixed(1) ?? "Unscored"}
                     </span>
@@ -372,6 +408,7 @@ export default function IssuesList() {
                     <span className={`badge text-xs px-2 py-0.5 font-bold border ${getSeverityBadgeClass(selectedIssue.severity)}`}>
                       {selectedIssue.severity}
                     </span>
+                    <StatusBadge issue={selectedIssue} />
                     <span className="text-xs font-mono font-bold bg-muted px-2 py-0.5 rounded text-muted-foreground border">
                       {selectedIssue.id}
                     </span>
@@ -417,13 +454,19 @@ export default function IssuesList() {
                   </span>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <span className="text-xs text-muted-foreground uppercase font-semibold">Latest Incident Occurrence</span>
+                  <span className="text-xs text-muted-foreground uppercase font-semibold">Latest occurrence</span>
                   <span className="text-xs font-semibold text-foreground flex items-center gap-1">
                     <Clock className="h-3.5 w-3.5 text-muted-foreground" />
                     {new Date(selectedIssue.timestamp).toLocaleString()}
                   </span>
                 </div>
               </div>
+
+              <IssueActivity
+                key={selectedIssue.id + ":" + selectedIssue.version}
+                issue={selectedIssue}
+                onChanged={onChanged}
+              />
 
               {/* AI scenario Analysis */}
               <div className="flex flex-col gap-4">

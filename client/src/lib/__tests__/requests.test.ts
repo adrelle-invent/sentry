@@ -53,3 +53,20 @@ it("sends live sign-in credentials in the request body", async () => {
     data: { email: "owner@example.org", password: "sample" },
   }));
 });
+
+it("filters issues and sends the viewed version with each state change", async () => {
+  const request = vi.spyOn(http, "request").mockResolvedValue({ data: { items: [] } });
+  await api.getAuditIssues({ status: "resolved" });
+  expect(request).toHaveBeenLastCalledWith(expect.objectContaining({
+    url: "/issues?status=resolved",
+  }));
+  await api.getIssueHistory("i1", 7);
+  expect(request).toHaveBeenLastCalledWith(expect.objectContaining({
+    url: "/issues/i1/activity", params: { before: 7 },
+  }));
+  await api.changeIssue("i1", "resolve", 8, "Fix pool");
+  expect(request).toHaveBeenLastCalledWith(expect.objectContaining({
+    url: "/issues/i1/activity", method: "POST",
+    data: { action: "resolve", version: 8, note: "Fix pool" },
+  }));
+});

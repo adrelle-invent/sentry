@@ -508,6 +508,7 @@ export const getDummyIssues = async (): Promise<Issue[]> => {
 
 // Comprehensive Reliability Audit Issues for /issues page
 export const getDummyAuditIssues = async (filters?: {
+  status?: "open" | "resolved";
   id?: string;
   severity?: string;
   category?: string;
@@ -654,6 +655,7 @@ export const getDummyAuditIssues = async (filters?: {
     },
     {
       id: "LOW-OBS-002",
+      status: "resolved",
       title: "Missing Structured Error Metadata on Rate-Limit 429 Responses",
       category: "OBS",
       severity: "LOW",
@@ -678,6 +680,7 @@ export const getDummyAuditIssues = async (filters?: {
 
   // Apply filters if provided
   return allAuditIssues.filter((issue) => {
+    if (filters?.status && (issue.status ?? "open") !== filters.status) return false;
     if (filters?.id && !issue.id.toLowerCase().includes(filters.id.toLowerCase())) {
       return false;
     }
