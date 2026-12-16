@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
@@ -8,18 +9,37 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from common.base_model import Base, TenancyMixin, TimestampMixin, UUIDMixin
 
+if TYPE_CHECKING:
+    from modules.telemetry.models.event import Event
+
 
 class Issue(Base, UUIDMixin, TimestampMixin, TenancyMixin):
     __tablename__ = "issues"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id",
+            "service_id",
+            "fingerprint",
+            name="uq_issue_fingerprint",
+        ),
+        Index(
+            "ix_issue_number_lookup",
+            "workspace_id",
+            "service_id",
+            "issue_number",
+        ),
+    )
 
     service_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
