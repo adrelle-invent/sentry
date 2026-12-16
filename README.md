@@ -1,12 +1,10 @@
 # 👁️ AD. Sentry — Infrastructure & System Observability
 
-> Internal monitoring and compliance engine tracking system telemetry, performance metrics, and audit logs.
+AD. Sentry ingests structured logs in batches, groups errors into issues and tracks request success, latency and error trends by service.
 
-- Distributed APM tracing, server telemetry, and health metrics
-- Cryptographic tamper-evident audit logging for SOC 2 compliance
-- Real-time SLA threshold monitoring and system alert routing
-
-> Engineered for reliability. Designed for scale. Built to evolve.
+- [Project scope, reliability architecture and implementation roadmap](docs/RELIABILITY-ROADMAP.md)
+- [Send events and interpret service objectives](docs/TELEMETRY-PIPELINE.md)
+- [Reproduce the local k6 load tests](docs/TELEMETRY-BENCHMARK.md)
 
 ---
 
@@ -97,3 +95,7 @@ Comprehensive technical blueprints and operational runbooks are maintained in th
 - [Database Schema](docs/DATABASE-SCHEMA.md) — Asynchronous SQLAlchemy models, Alembic standards, and indexing strategies.
 - [Reliability & Logging](docs/RELIABILITY-AND-LOGGING.md) — Structlog configuration, correlation ID tracing, and global error handling.
 - [Deployment Runbook](docs/DEPLOYMENT-RUNBOOK.md) — Multi-stage container builds, CI/CD pipelines, and zero-downtime release steps.
+
+<!--
+Designed and implemented a high-throughput telemetry platform that processed 2 million structured events in load testing, sustaining approximately 4,800 events per second with asynchronous error grouping, service-level objective calculations, and operational reporting.
+ -->

@@ -1,0 +1,105 @@
+# Telemetry ingestion and issue processing
+
+## Structured request events
+
+Emit one completion per request, including failures. Use the route template to avoid recording query strings and customer IDs. Replace the example workspace and service UUIDs with a matching pair. Generate the event timestamp at the source.
+
+```json
+{
+  "workspace_id": "00000000-0000-4000-8000-000000000001",
+  "service_id": "10000000-0000-4000-8000-000000000001",
+  "idempotency_key": "checkout-01JX7KZQ1",
+  "event_type": "http.request.completed",
+  "occurred_at": "2026-12-15T08:23:11.018+08:00",
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "span_id": "00f067aa0ba902b7",
+  "level": "error",
+  "message": "Upstream timeout",
+  "attributes": {
+    "http_method": "POST",
+    "http_endpoint": "/orders/{id}/checkout",
+    "http_status_code": 503,
+    "duration_ms": 1500.2,
+    "release": "v1.2.0",
+    "exception_type": "Timeout"
+  }
+}
+```
+
+Completed requests require method, endpoint, integer status from 200 to 599 and numeric duration from 0 to 86,400,000 ms. Trace, span, release and exception metadata are optional. Omitting event type defaults to `log`. Omitting event time uses receipt time. Supplied timestamps must include a timezone. Historical logs use their original creation time.
+
+## Starter service objectives
+
+| Measure | Rolling 30-day objective | Calculation |
+| --- | --- | --- |
+| Request success | At least 99.9% | 2xx and 3xx / eligible requests |
+| Latency | At least 95% within 500 ms | Eligible requests taking at most 500 ms / eligible requests |
+
+Eligible requests include 2xx, 3xx and 5xx completions. Reports show 4xx separately. Ordinary logs contribute only to log trends. The error budget permits one 5xx per thousand eligible requests. At 10,000 requests, 12 failures consume 120% of the budget. With no eligible requests, the result is unknown. Missing telemetry and outages with no emitted completions are invisible to these indicators. Contractual uptime requires an independent availability signal.
+
+`GET /api/v1/events/reports` defaults to 30 days. Use `period=24h` or `period=7d` for previews, and optionally filter by `service_id` or `environment`. Each response compares the selected window with the preceding window of equal length. `GET /api/v1/events/trends` defaults to 24 hourly points. The original `/v1/events/trends` URL also works.
+
+PostgreSQL updates UTC minute counters in the event insert or delete transaction. Treat source fields as immutable. Deduplicated retries add no counts. Windows include the current partial minute and end at the next minute boundary. Late events count in their original minute. Reports sum counts across services before computing percentages. Latency percentiles show the first cumulative histogram bound covering the requested percentile, up to 10,000 ms. The 500 ms objective uses its own exact counter.
+
+### Concurrent minute counters
+
+Migration `c0fb312a7b90` keeps event persistence and counters in one transaction. Each connection uses `mod(pg_backend_pid(), 8)` to select a counter row within a workspace, service and UTC minute. Connections can share a slot. Each event stores its original slot so a delete on another connection reverses the same counts. Historical rows start in slot zero. Always sum over slots before evaluating objectives.
+
+Apply the migration before starting updated workers. Schedule a low-traffic window because replacing the metric primary key takes an exclusive lock. Downgrade merges all slots by service and minute and needs temporary storage. This change can increase the number of minute rows scanned by reports by up to eight times. Run `bash infra/test-workers.sh` to verify replay, transaction rollback and a populated migration round trip in disposable containers.
+
+### Error budget burn
+
+Each service in `GET /api/v1/events/reports` includes `burn.success` and `burn.latency`. Each signal contains a state and a map of rates keyed by minutes (`5`, `30`, `60`, `360`). The report sums disjoint time bands from the same minute counters used for the period totals. Recent windows end at the next minute boundary and include the partial current minute, regardless of report period.
+
+Divide the observed bad fraction by the allowed fraction. A 5xx consumes success budget. An eligible completion over 500 ms consumes latency budget. A window with no eligible requests returns null. Critical requires at least 14.4× for both 5 and 60 minutes. Warning requires at least 6× for both 30 and 360 minutes. Critical takes precedence. If neither rule fires, the state is unknown without recent five-minute traffic and below threshold otherwise.
+
+The Reports panel is an on-demand signal. Low traffic can make one failure dominate a window. Incident creation, recovery policy and notifications remain separate work.
+
+## Delivery contract
+
+Send a single event to `POST /api/v1/events` or up to 100 events in an `events` array to `POST /api/v1/events/batch`. Keep requests under 1 MiB. Give each logical event its own stable `idempotency_key` (1–128 characters) unique within its workspace. Send the same key and body on every retry. Omitting it generates a new key on each submission. PostgreSQL deduplicates while the original event row exists.
+
+| HTTP result | Producer action |
+| --- | --- |
+| 202 | Redis accepted the write. Persistence and issue grouping run asynchronously. |
+| 422 | Correct the payload. The API validates the entire batch before enqueueing. |
+| 429 | Back off. The default limit is 200 requests per second per source IP, shared between single and batch requests. |
+| 503 or timeout | Retry with bounded exponential backoff and jitter using the original keys. A lost response can follow a successful enqueue. |
+
+The ingest path deliberately skips a PostgreSQL outbox. Redis loss before persistence can lose accepted events. Producers that need stronger guarantees should spool locally until they can replay. The HTTP path validates structure, field lengths, and types. The worker checks service membership in a batch. Unknown service/workspace pairs and malformed records are discarded with a warning. Database outages leave entries pending for reclamation.
+
+The worker consumes up to 500 entries per read. Redis 8.2 or later is required for acknowledgement-aware removal. Entries become eligible for deletion only after all consumer groups acknowledge them. The default 100,000-entry cap rejects further batches instead of trimming unread records. The supplied Redis container also uses a 160 MiB memory limit with no eviction. The effective capacity depends on entry size and cache use. Monitor Redis memory, stream length, consumer group lag, pending age, rejection counts, and worker discard warnings. Behind a proxy, verify that the source IP reflects the intended sender.
+
+## Issue worker
+
+The Compose service named `issue_auditor` is the issue grouping worker. It drains batches of 500 ungrouped error and fatal events and sleeps two seconds when idle. It uses row locks, per-service serialization and a unique workspace/service/fingerprint constraint. Evidence retains the latest sample trace and attributes. There is no assignment or resolution workflow in live mode.
+
+Priority is an operational heuristic, capped at 10. The base is 5 for errors and 8 for fatal events. Each tenfold increase in lifetime occurrences adds one point. The error-free metric measures the share of persisted workspace events without error or fatal level in the last 24 hours. A window without events has no score. `ERROR_FREE_TARGET` defaults to 99.9 percent. This metric cannot establish request success, availability, or a contractual uptime SLA.
+
+## Notification and analysis delivery
+
+New fatal issues and the first crossing of ten occurrences enqueue an alert in the same database transaction as issue changes. One batch meeting both conditions produces one alert. The outbox worker claims jobs with a 90-second lease, then performs I/O outside the database transaction. Delivery failures retry after 5, 10, 20 and 40 seconds. Monitor failed jobs after the fifth attempt. A crash after provider acceptance and before the publish update can cause a duplicate. Published means channel acceptance, including the default log channel. The Twilio adapter requires provider credentials, a sending number and a destination.
+
+AI analysis is disabled by default. Set `ISSUE_AI_MODEL`, `ISSUE_AI_API_KEY` and optionally `ISSUE_AI_BASE_URL` in the worker environment to opt in. The default adapter uses OpenAI-compatible chat completions and JSON output. Other providers can implement `IssueAnalyzer`. Only the issue title, endpoint without query string, method, severity and occurrence count enter the prompt. Titles and paths may contain sensitive data. Redact these upstream before enabling external inference. Analysis runs on new issues and first threshold crossings. No automatic historical backfill runs. AI output cannot change counts, priority, alert decisions or the error-free metric.
+
+## Verification and rollout
+
+Run `bash infra/test-workers.sh` from the repository root with Docker and a built API image. Set `API_IMAGE` if the image name differs from `infra-api`. The test creates loopback-only PostgreSQL and Redis containers, migrates up, down and up, then runs the pipeline with simulated notification and AI providers.
+
+Before deployment, check existing data for duplicate groups. The migration fails safely if any are present. Review duplicates before merging data.
+
+```sql
+SELECT workspace_id, service_id, fingerprint, count(*)
+FROM issues
+GROUP BY workspace_id, service_id, fingerprint
+HAVING count(*) > 1;
+```
+
+Schedule a migration window for index creation. Pause old issue workers, run `alembic upgrade head` from the server environment, and deploy the API, consumer, issue worker and outbox worker together. Check pending stream entries before changing Redis configuration. Avoid recreating a Redis instance with undrained data. Check outbox status and oldest unpublished age after deployment.
+
+```sql
+SELECT event_type, status, count(*), min(created_at)
+FROM outbox_events
+WHERE status <> 'published'
+GROUP BY event_type, status;
+```
