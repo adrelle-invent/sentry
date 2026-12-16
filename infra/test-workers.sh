@@ -24,13 +24,31 @@ run_api() {
     -e APP_KEY=local_test_only_1234567890abcdef1234567890 \
     "$image" "$@"
 }
+sql(){ docker exec "$db" psql -XAtq -v ON_ERROR_STOP=1 -U postgres -c "$1"; }
+# Exercise the legacy JSON migration in both directions before seeding the pipeline.
+run_api alembic upgrade a6c1a23ae04b
+sql "INSERT INTO workspaces (slug,name) VALUES ('legacy','Legacy'),('other','Other');
+     INSERT INTO services (workspace_id,slug,name,environment,status)
+     SELECT w.id, label, label, 'production','active'
+     FROM workspaces w CROSS JOIN unnest(ARRAY['allowed','denied','foreign']) label
+     WHERE (w.slug='other') = (label='foreign');
+     INSERT INTO access_keys (workspace_id,name,key_prefix,key_hash,is_active,allowed_services)
+     SELECT id,'legacy','fixture','fixture',true,
+       (SELECT json_object_agg(id::text,slug<>'denied') FROM services)
+     FROM workspaces WHERE slug='legacy'"
+run_api alembic upgrade 89436ecd1439
+[[ $(sql 'SELECT slug FROM services JOIN access_key_services a ON a.service_id=services.id') == allowed ]]
+run_api alembic downgrade a6c1a23ae04b
+[[ $(sql "SELECT allowed_services::jsonb=jsonb_build_object(s.id::text,true)
+          FROM access_keys k JOIN services s ON s.workspace_id=k.workspace_id WHERE s.slug='allowed'") == t ]]
+sql "DELETE FROM workspaces WHERE slug IN ('legacy','other')"
+echo 'PASS: legacy service permissions preserved in both directions'
 run_api sh -ec 'alembic upgrade head
         alembic downgrade 8d9feca97ac7
         alembic upgrade head
         python -m scripts.validate_pipeline'
 
 # A rollback must merge all counters even when different writers shared a minute.
-sql(){ docker exec "$db" psql -XAtq -v ON_ERROR_STOP=1 -U postgres -c "$1"; }
 snapshot(){
     sql "SELECT workspace_id, service_id, bucket, key, sum(value::bigint)
          FROM service_metrics m CROSS JOIN LATERAL jsonb_each_text(
