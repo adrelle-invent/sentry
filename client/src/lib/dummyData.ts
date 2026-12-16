@@ -6,6 +6,8 @@ import type {
   AuditIssue,
   Alert,
   Report,
+  ReportPeriod,
+  Measurements,
 } from "./api";
 
 // Helper for generating dynamic timestamps relative to now
@@ -456,7 +458,6 @@ export const getDummyIssues = async (): Promise<Issue[]> => {
       first_seen: daysAgo(2),
       last_seen: minutesAgo(7),
       status: "UNRESOLVED",
-      assigned_to: "Angelo Arcillas",
     },
     {
       id: "iss_02",
@@ -468,7 +469,6 @@ export const getDummyIssues = async (): Promise<Issue[]> => {
       first_seen: daysAgo(1),
       last_seen: minutesAgo(14),
       status: "INVESTIGATING",
-      assigned_to: "Security Team",
     },
     {
       id: "iss_03",
@@ -480,7 +480,6 @@ export const getDummyIssues = async (): Promise<Issue[]> => {
       first_seen: daysAgo(3),
       last_seen: minutesAgo(24),
       status: "UNRESOLVED",
-      assigned_to: "Database Admin",
     },
     {
       id: "iss_04",
@@ -492,7 +491,6 @@ export const getDummyIssues = async (): Promise<Issue[]> => {
       first_seen: daysAgo(4),
       last_seen: hoursAgo(1),
       status: "RESOLVED",
-      assigned_to: "Infrastructure Team",
     },
     {
       id: "iss_05",
@@ -504,7 +502,6 @@ export const getDummyIssues = async (): Promise<Issue[]> => {
       first_seen: daysAgo(1),
       last_seen: minutesAgo(50),
       status: "INVESTIGATING",
-      assigned_to: "Integration On-Call",
     },
   ];
 };
@@ -780,50 +777,46 @@ export const getDummyAlerts = async (): Promise<Alert[]> => {
 };
 
 // Dummy reports for /reports page
-export const getDummyReports = async (): Promise<Report[]> => {
-  await new Promise((resolve) => setTimeout(resolve, 80));
-
-  const todayStr = now.toISOString().split("T")[0];
-  const lastWeekStr = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
-    .toISOString()
-    .split("T")[0];
-
-  return [
-    {
-      id: "rep_today",
-      title: "Daily Reliability & Ingestion Audit",
-      period: todayStr,
-      total_events: 14892,
-      incidents_count: 1,
-      avg_mttr: "12m",
-      service_uptime: {
-        "api-gateway": "99.98%",
-        database: "99.99%",
-        "auth-service": "100%",
-        "payment-api": "99.42%",
-        "inventory-service": "99.85%",
-      },
-      summary:
-        "Daily reliability operations normal. Transient connection lock timeout on payment-api resolved via worker pool scaling. System uptime remains within target 99.9% SLA.",
-    },
-    {
-      id: "rep_weekly",
-      title: "Weekly Observability & Health Summary",
-      period: `${lastWeekStr} to ${todayStr}`,
-      total_events: 104250,
-      incidents_count: 3,
-      avg_mttr: "15m",
-      service_uptime: {
-        "api-gateway": "99.95%",
-        database: "99.98%",
-        "auth-service": "99.99%",
-        "payment-api": "99.65%",
-        "inventory-service": "99.90%",
-      },
-      summary:
-        "Weekly observability audit completed. Total throughput increased by 14% with stable p95 response times. Cache hit ratio maintained at 94.2% in Redis.",
-    },
-  ];
+export const getDummyReports = async (period: ReportPeriod, serviceId?: string): Promise<Report> => {
+  const days = period === "24h" ? 1 : period === "7d" ? 7 : 30;
+  const slots = days === 1 ? 24 : days;
+  const start = Date.now() - days * 86400000;
+  const catalog = [
+    ["Checkout API", "checkout", 12, 80, 520],
+    ["Identity", "identity", 20, 8, 250],
+    ["Notifications", "notifications", 6, 6, 420],
+    ["Billing", "billing", 9, 11, 380],
+  ] as const;
+  const entries = catalog.filter(([,slug]) => !serviceId || slug === serviceId);
+  function measure(items: typeof entries, previous = false): Measurements {
+    const requests = items.reduce((n, item) => n + item[2] * 24000 * days, 0);
+    const failures = items.reduce((n, item) => n + item[3] * 12 * days, 0) * (previous ? 0.75 : 1);
+    const late = items.reduce((n, item) => n + item[2] * item[4] * 3 * days, 0);
+    return {
+      events: requests * 2, errors: failures, requests, failures, client_errors: requests / 100,
+      success_percent: 100 - failures * 100 / requests, latency_percent: 100 - late * 100 / requests,
+      success_met: failures <= requests / 1000, latency_met: late <= requests / 20,
+      budget_used_percent: failures * 100000 / requests, failures_allowed: Math.floor(requests / 1000),
+      p50_ms: 100, p95_ms: late > requests / 20 ? 750 : 500, p99_ms: 1000,
+    };
+  }
+  const current = measure(entries);
+  const trend = Array.from({length:slots}, (_, i) => {
+    const cumulative = (index: number) =>
+      Math.round((index - (index % 2) * 0.5) * current.errors / slots);
+    const error_count = cumulative(i + 1) - cumulative(i);
+    const total_count = current.events / slots;
+    return { timestamp:new Date(start + i * days * 86400000 / slots).toISOString(), total_count,
+      error_count, info_count:total_count-error_count, warning_count:0, fatal_count:0,
+      requests:current.requests/slots, failures:error_count };
+  });
+  return {
+    period, start:new Date(start).toISOString(),end:new Date().toISOString(),current,previous:measure(entries,true),
+    objectives:{ success_percent:99.9, latency_percent:95, latency_ms:500, window_days:30 },
+    services:entries.map(item => ({ service_id:item[1],name:item[0],slug:item[1],environment:"production",
+      current:measure([item]),previous:measure([item],true) })),
+    trend,
+  };
 };
 
 // Logs methods for Logs Explorer
@@ -865,19 +858,6 @@ export const getDummyLog = async (id: string): Promise<Log> => {
     throw new Error(`Log with id ${id} not found`);
   }
   return log;
-};
-
-export const createDummyLog = async (
-  newLog: Omit<Log, "id" | "created_at">,
-): Promise<Log> => {
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  const created: Log = {
-    ...newLog,
-    id: `log_${Date.now().toString(36)}`,
-    created_at: new Date().toISOString(),
-  };
-  liveLogs = [created, ...liveLogs];
-  return created;
 };
 
 export const deleteDummyLog = async (id: string): Promise<{ status: string }> => {

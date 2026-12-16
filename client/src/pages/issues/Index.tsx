@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import type { AuditIssue } from "@/lib/api";
+import type { AuditIssue, Reliability } from "@/lib/api";
 import {
   AlertTriangle,
-  CheckCircle2,
   Clock,
   FileDown,
   Filter,
@@ -19,6 +18,7 @@ import {
 } from "lucide-react";
 
 export default function IssuesList() {
+  const [metric, setMetric] = useState<Reliability>();
   const [issues, setIssues] = useState<AuditIssue[]>([]);
   const [selectedIssue, setSelectedIssue] = useState<AuditIssue | null>(null);
   const [loading, setLoading] = useState(true);
@@ -31,7 +31,9 @@ export default function IssuesList() {
   const [categoryFilter, setCategoryFilter] = useState("");
   const [endpointFilter, setEndpointFilter] = useState("");
 
-  const loadIssues = async () => {
+  const latestRequest = useRef(0);
+  const loadIssues = useCallback(async () => {
+    const request = ++latestRequest.current;
     try {
       const filters = {
         id: searchId || undefined,
@@ -41,31 +43,40 @@ export default function IssuesList() {
       };
       const data = await api.getAuditIssues(filters);
       
+      if (request !== latestRequest.current) return;
       // Sort issues by risk score desc
-      const sorted = data.sort((a, b) => b.risk_score - a.risk_score);
+      const sorted = data.sort((a, b) => (b.risk_score ?? -1) - (a.risk_score ?? -1));
       setIssues(sorted);
       
-      // Auto-select the first issue if none is selected
-      if (sorted.length > 0 && !selectedIssue) {
-        setSelectedIssue(sorted[0]);
-      } else if (selectedIssue) {
-        // Keep selection active if it still exists in the list
-        const updated = sorted.find((i) => i.id === selectedIssue.id);
-        if (updated) setSelectedIssue(updated);
-      }
+      setSelectedIssue((previous) =>
+        sorted.find((issue) => issue.id === previous?.id) ?? sorted[0] ?? null
+      );
     } catch (err) {
       console.error("Failed to load audit issues:", err);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (request === latestRequest.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  };
-
-  useEffect(() => {
-    loadIssues();
   }, [searchId, severityFilter, categoryFilter, endpointFilter]);
 
+  useEffect(() => {
+    latestRequest.current += 1;
+    const timer = window.setTimeout(loadIssues, 200);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [loadIssues]);
+
+  const loadMetric = () => {
+    api.getReliability().then(setMetric).catch(() => setMetric(undefined));
+  };
+
+  useEffect(() => { loadMetric(); }, []);
+
   const handleRefresh = () => {
+    loadMetric();
     setRefreshing(true);
     loadIssues();
   };
@@ -80,7 +91,7 @@ export default function IssuesList() {
   const handleExportPdf = async (scope: "all" | "single") => {
     try {
       setExporting(true);
-      const payload: { filters?: Record<string, any>; issue_ids?: string[] } = {};
+      const payload: { filters?: Record<string, string | undefined>; issue_ids?: string[] } = {};
       
       if (scope === "single" && selectedIssue) {
         payload.issue_ids = [selectedIssue.id];
@@ -152,7 +163,7 @@ export default function IssuesList() {
             Reliability Audit Explorer
           </h2>
           <p className="text-muted-foreground text-sm">
-            Dynamically analyze raw log payloads grouped into system issues, compute threat metrics, and download audit reports.
+            Review grouped errors and fatal events, check priority scores, and download audit reports.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -184,30 +195,26 @@ export default function IssuesList() {
       {/* Audit Scorecard Summary Banner */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <div className="card p-4 flex flex-col gap-1 bg-background/50 border border-border">
-          <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Reliability Rating</span>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-foreground">
-              {issues.length > 0
-                ? (100 - (issues.reduce((acc, i) => acc + i.risk_score, 0) / issues.length) * 10).toFixed(1)
-                : "100"}
-              <span className="text-sm font-normal text-muted-foreground">/100</span>
-            </span>
-          </div>
+          <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Error-free logs · 24h</span>
+          <span className={`text-2xl font-bold ${metric?.meets_target === false ? "text-danger" : "text-foreground"}`}>
+            {metric?.percent == null ? "No data" : `${metric.percent.toFixed(3)}%`}
+          </span>
+          {metric && <span className="text-xs text-muted-foreground">Target {metric.target}% · {metric.errors} errors in {metric.total} events</span>}
         </div>
         <div className="card p-4 flex flex-col gap-1 bg-background/50 border border-border">
-          <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Critical Threats</span>
+          <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Critical issues shown</span>
           <span className="text-2xl font-bold text-danger font-mono">
             {issues.filter((i) => i.severity === "CRI").length}
           </span>
         </div>
         <div className="card p-4 flex flex-col gap-1 bg-background/50 border border-border">
-          <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Medium Risks</span>
+          <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Medium issues shown</span>
           <span className="text-2xl font-bold text-warning font-mono">
             {issues.filter((i) => i.severity === "MED").length}
           </span>
         </div>
         <div className="card p-4 flex flex-col gap-1 bg-background/50 border border-border">
-          <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Low Observability</span>
+          <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Low issues shown</span>
           <span className="text-2xl font-bold text-success font-mono">
             {issues.filter((i) => i.severity === "LOW").length}
           </span>
@@ -328,7 +335,7 @@ export default function IssuesList() {
                       </span>
                     </div>
                     <span className="text-[11px] font-bold text-foreground">
-                      Risk: {issue.risk_score.toFixed(1)}
+                      Priority {issue.risk_score?.toFixed(1) ?? "Unscored"}
                     </span>
                   </div>
 
@@ -378,23 +385,23 @@ export default function IssuesList() {
                 </div>
 
                 <div className="flex flex-col items-end shrink-0 gap-1">
-                  <div className="text-xs text-muted-foreground font-semibold uppercase">Risk Score</div>
+                  <div className="text-xs text-muted-foreground font-semibold uppercase">Priority / 10</div>
                   <div className="flex items-center gap-2">
                     <span className="text-3xl font-extrabold text-foreground font-mono">
-                      {selectedIssue.risk_score.toFixed(2)}
+                      {selectedIssue.risk_score?.toFixed(2) ?? "Unscored"}
                     </span>
                   </div>
                   {/* Risk Bar visualization */}
                   <div className="w-24 h-1.5 bg-muted rounded-full overflow-hidden mt-1">
                     <div
                       className={`h-full ${
-                        selectedIssue.risk_score >= 8
+                        (selectedIssue.risk_score ?? 0) >= 8
                           ? "bg-danger"
-                          : selectedIssue.risk_score >= 5
+                          : (selectedIssue.risk_score ?? 0) >= 5
                           ? "bg-warning"
                           : "bg-success"
                       }`}
-                      style={{ width: `${selectedIssue.risk_score * 10}%` }}
+                      style={{ width: `${(selectedIssue.risk_score ?? 0) * 10}%` }}
                     />
                   </div>
                 </div>
@@ -418,14 +425,14 @@ export default function IssuesList() {
                 </div>
               </div>
 
-              {/* Operational Scenario Analysis */}
+              {/* AI scenario Analysis */}
               <div className="flex flex-col gap-4">
                 <div>
                   <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-1 flex items-center gap-1.5">
                     <Layers className="h-4 w-4 text-accent" />
-                    Operational Scenario
+                    AI scenario
                   </h4>
-                  <p className="text-sm text-foreground font-medium">{selectedIssue.scenario}</p>
+                  <p className="text-sm text-foreground font-medium">{selectedIssue.scenario || "Analysis unavailable"}</p>
                 </div>
 
                 <div>
@@ -439,17 +446,17 @@ export default function IssuesList() {
                 <div>
                   <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-1 flex items-center gap-1.5">
                     <Cpu className="h-4 w-4 text-accent" />
-                    Root Cause Diagnosis
+                    Possible cause · AI
                   </h4>
-                  <p className="text-sm text-muted-foreground leading-relaxed">{selectedIssue.root_cause}</p>
+                  <p className="text-sm text-muted-foreground leading-relaxed">{selectedIssue.root_cause || "Analysis unavailable"}</p>
                 </div>
 
                 <div>
                   <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-1 flex items-center gap-1.5">
                     <AlertTriangle className="h-4 w-4 text-warning" />
-                    Business & Financial Impact
+                    Potential impact · AI
                   </h4>
-                  <p className="text-sm text-muted-foreground leading-relaxed">{selectedIssue.business_impact}</p>
+                  <p className="text-sm text-muted-foreground leading-relaxed">{selectedIssue.business_impact || "Analysis unavailable"}</p>
                 </div>
               </div>
 
@@ -457,9 +464,10 @@ export default function IssuesList() {
               <div className="flex flex-col gap-3 border-t border-border pt-4">
                 <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
                   <Sparkles className="h-4 w-4 text-success" />
-                  Recommended Remediations
+                  Suggested actions · AI
                 </h4>
                 <ul className="space-y-2">
+                  {!selectedIssue.recommendations.length && <li className="text-sm text-muted-foreground">No recommendations available</li>}
                   {selectedIssue.recommendations.map((rec, index) => (
                     <li key={index} className="flex items-start gap-2.5 text-sm text-foreground">
                       <span className="h-5 w-5 rounded-full bg-success/15 text-success flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">
@@ -475,15 +483,10 @@ export default function IssuesList() {
               <div className="flex flex-col gap-3 border-t border-border pt-4">
                 <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
                   <Terminal className="h-4 w-4 text-accent" />
-                  Audit Trace Evidence (Log Hashes & Spans)
+                  Latest trace and attributes
                 </h4>
                 <div className="bg-muted p-4 rounded border border-border font-mono text-[11px] text-muted-foreground flex flex-col gap-2 max-h-[150px] overflow-y-auto">
-                  <div>
-                    <span className="font-semibold text-foreground block mb-0.5">Linked Log Event IDs ({selectedIssue.evidence.log_ids.length})</span>
-                    {selectedIssue.evidence.log_ids.length > 0 
-                      ? selectedIssue.evidence.log_ids.join(", ") 
-                      : "No explicit logs logged under trace signature."}
-                  </div>
+                  <pre className="whitespace-pre-wrap break-all">{JSON.stringify(selectedIssue.evidence.attributes ?? {}, null, 2)}</pre>
                   <div className="mt-1">
                     <span className="font-semibold text-foreground block mb-0.5">Request Correlation Trace IDs ({selectedIssue.evidence.request_ids.length})</span>
                     {selectedIssue.evidence.request_ids.length > 0 
@@ -504,16 +507,7 @@ export default function IssuesList() {
                   <FileDown className="h-4 w-4" />
                   <span>Download Report (PDF)</span>
                 </button>
-                <button
-                  className="button button-primary flex items-center gap-1.5 cursor-pointer"
-                  onClick={() => {
-                    alert(`rem-dispatching repair ticket for ${selectedIssue.id} to engineering team.`);
-                  }}
-                  type="button"
-                >
-                  <CheckCircle2 className="h-4 w-4" />
-                  <span>Assign Ticket</span>
-                </button>
+
               </div>
             </div>
           ) : (

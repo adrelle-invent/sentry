@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, isDemoMode } from "@/lib/api";
 import type { Alert } from "@/lib/api";
 import {
   Bell,
@@ -25,6 +25,7 @@ interface AlertRule {
 
 export default function AlertsList() {
   const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [, setRefreshing] = useState(false);
 
@@ -66,25 +67,29 @@ export default function AlertsList() {
   const [slackChecked, setSlackChecked] = useState(true);
   const [emailChecked, setEmailChecked] = useState(false);
 
-  const loadAlerts = async () => {
-    try {
-      const data = await api.getAlerts();
-      setAlerts(data);
-    } catch (err) {
-      console.error("Failed to load alerts:", err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
-
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
-    loadAlerts();
-  }, []);
+    let active = true;
+    api.getAlerts().then((data) => {
+      if (!active) return;
+      setAlerts(data);
+      setFailed(false);
+    }).catch((error) => {
+      if (!active) return;
+      setFailed(true);
+      console.error("Failed to load alerts", error);
+    }).finally(() => {
+      if (active) {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    });
+    return () => { active = false; };
+  }, [revision]);
 
   const handleRefresh = () => {
     setRefreshing(true);
-    loadAlerts();
+    setRevision((value) => value + 1);
   };
 
   const handleToggleRule = (id: string) => {
@@ -128,6 +133,34 @@ export default function AlertsList() {
       <div className="flex h-64 items-center justify-center">
         <RefreshCw className="h-8 w-8 animate-spin text-accent" />
       </div>
+    );
+  }
+
+  if (!isDemoMode) {
+    return (
+      <section className="card">
+        <header className="card-header">
+          <div className="flex items-center justify-between">
+            <h1 className="card-title flex gap-2 items-center"><Bell size={18} /> Alert delivery</h1>
+            <button className="button button-outline button-sm" onClick={handleRefresh}><RefreshCw size={14}/>Refresh</button>
+          </div>
+          <p className="card-description">Alerts are queued for new fatal issues and when an issue reaches 10 occurrences. Published means the configured channel accepted the notification.</p>
+        </header>
+        <div className="card-content divide-y divide-border">
+          {failed && <p className="form-error" role="alert">Unable to load delivery history.</p>}
+          {!failed && !alerts.length && <p className="card-well text-sm">No alerts queued yet.</p>}
+          {alerts.map((alert) => (
+            <article key={alert.id} className="py-4 flex items-center justify-between gap-3 flex-wrap">
+              <div className="space-y-1 min-w-0">
+                <h2 className="text-sm font-semibold break-all">{alert.title}</h2>
+                <p className="card-description">{alert.description}</p>
+                <p className="text-xs text-neutral-foreground">{new Date(alert.timestamp).toLocaleString()} · {alert.severity}</p>
+              </div>
+              <span className={`badge ${alert.status === "failed" ? "badge-destructive" : alert.status === "published" ? "badge-success" : "badge-warning"}`}>{alert.status}</span>
+            </article>
+          ))}
+        </div>
+      </section>
     );
   }
 

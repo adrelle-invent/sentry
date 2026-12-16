@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import EventTrend from "@/components/EventTrend";
 import { api } from "@/lib/api";
 import type { Stats, TrendPoint, Issue } from "@/lib/api";
 import { Link } from "react-router-dom";
@@ -9,7 +10,6 @@ import {
   Database,
   RefreshCw,
   Server,
-  TrendingUp,
 } from "lucide-react";
 
 export default function Dashboard() {
@@ -18,33 +18,31 @@ export default function Dashboard() {
   const [issues, setIssues] = useState<Issue[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [hoveredPoint, setHoveredPoint] = useState<TrendPoint | null>(null);
 
-  const loadData = async () => {
-    try {
-      const [statsData, trendsData, issuesData] = await Promise.all([
-        api.getStats(),
-        api.getTrends(),
-        api.getIssues(),
-      ]);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    let active = true;
+    Promise.all([api.getStats(), api.getTrends(), api.getIssues()]).then(([statsData,trendsData,issuesData]) => {
+      if (!active) return;
       setStats(statsData);
       setTrends(trendsData);
-      setIssues(issuesData.sort((a, b) => b.count - a.count).slice(0, 5));
-    } catch (error) {
-      console.error("Failed to load dashboard data:", error);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
-
-  useEffect(() => {
-    loadData();
-  }, []);
+      setIssues(issuesData.sort((a,b) => b.count - a.count).slice(0,5));
+    }).catch((error) => {
+      if (!active) return;
+      setStats(null);
+      console.error("Failed to load dashboard", error);
+    }).finally(() => {
+      if (active) {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    });
+    return () => { active = false; };
+  }, [revision]);
 
   const handleRefresh = () => {
     setRefreshing(true);
-    loadData();
+    setRevision((value) => value + 1);
   };
 
   if (loading) {
@@ -55,37 +53,11 @@ export default function Dashboard() {
     );
   }
 
-  // SVG trend chart coords
-  const maxVal = Math.max(...trends.map((t) => t.total_count), 10);
-  const width = 800;
-  const height = 200;
-  const padding = 20;
-
-  const points = trends.map((t, idx) => {
-    const x = padding + (idx * (width - padding * 2)) / (trends.length - 1 || 1);
-    const y = height - padding - (t.total_count * (height - padding * 2)) / maxVal;
-    return { x, y, data: t };
-  });
-
-  const pathD = points.length
-    ? `M ${points[0].x} ${points[0].y} ` +
-      points
-        .slice(1)
-        .map((p) => `L ${p.x} ${p.y}`)
-        .join(" ")
-    : "";
-
-  const areaD = points.length
-    ? `${pathD} L ${points[points.length - 1].x} ${height - padding} L ${points[0].x} ${height - padding} Z`
-    : "";
-
   // Service health
   const services = stats
     ? Object.entries(stats.by_service).map(([name, count]) => {
         const countNum = count as number;
-        const errors = issues
-          .filter((i) => i.service === name && i.level === "ERROR")
-          .reduce((sum: number, i) => sum + i.count, 0);
+        const errors = stats.errors_by_service?.[name] ?? 0;
         const errorRate = countNum > 0 ? (errors / countNum) * 100 : 0;
         let status: "healthy" | "degraded" | "critical" = "healthy";
         if (errorRate > 10) status = "critical";
@@ -118,12 +90,12 @@ export default function Dashboard() {
       iconVariant: "icon-box-emerald",
     },
     {
-      label: "Gateway Uptime",
-      value: stats && stats.error_rate > 5 ? "98.84%" : "99.96%",
-      sub: "SLA target metrics (99.9%)",
+      label: "Error-free logs · 24h",
+      value: stats?.reliability?.percent == null ? "No data" : `${stats.reliability.percent.toFixed(3)}%`,
+      sub: stats?.reliability ? `Target ${stats.reliability.target}% · ${stats.reliability.total} events` : "No recent events",
       Icon: CheckCircle,
       iconVariant: "icon-box-emerald",
-      valueClass: "text-success",
+      valueClass: stats?.reliability?.meets_target === false ? "text-danger" : "text-foreground",
     },
   ] satisfies Array<{
     label: string;
@@ -183,91 +155,7 @@ export default function Dashboard() {
         ))}
       </div>
 
-      {/* Trend chart */}
-      <div className="card p-5">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <TrendingUp className="h-4 w-4" style={{ color: "var(--primary)" }} aria-hidden="true" />
-            <h3 className="font-semibold text-sm text-foreground">
-              Event Ingestion Trends (24h)
-            </h3>
-          </div>
-          {hoveredPoint && (
-            <span className="badge badge-info badge-mono">
-              {hoveredPoint.timestamp} — {hoveredPoint.total_count} events
-            </span>
-          )}
-        </div>
-
-        <div className="w-full overflow-hidden">
-          {trends.length > 0 ? (
-            <svg
-              viewBox={`0 0 ${width} ${height}`}
-              className="w-full h-auto overflow-visible select-none"
-              role="img"
-              aria-label="Event ingestion trend chart over the past 24 hours"
-            >
-              <defs>
-                <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.15} />
-                  <stop offset="100%" stopColor="var(--primary)" stopOpacity={0.0} />
-                </linearGradient>
-              </defs>
-
-              {[0, 0.25, 0.5, 0.75, 1].map((r, i) => {
-                const y = padding + r * (height - padding * 2);
-                return (
-                  <line
-                    key={i}
-                    x1={padding}
-                    y1={y}
-                    x2={width - padding}
-                    y2={y}
-                    stroke="var(--border)"
-                    strokeWidth={1}
-                    strokeDasharray="4 4"
-                  />
-                );
-              })}
-
-              <path d={areaD} fill="url(#chartGradient)" />
-              <path
-                d={pathD}
-                fill="none"
-                stroke="var(--primary)"
-                strokeWidth={2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-
-              {points.map((p, idx) => (
-                <circle
-                  key={idx}
-                  cx={p.x}
-                  cy={p.y}
-                  r={hoveredPoint?.timestamp === p.data.timestamp ? 5 : 3}
-                  fill={
-                    hoveredPoint?.timestamp === p.data.timestamp
-                      ? "var(--primary)"
-                      : "var(--background)"
-                  }
-                  stroke="var(--primary)"
-                  strokeWidth={2}
-                  className="cursor-pointer transition-all"
-                  onMouseEnter={() => setHoveredPoint(p.data)}
-                  onMouseLeave={() => setHoveredPoint(null)}
-                  role="button"
-                  aria-label={`${p.data.timestamp}: ${p.data.total_count} events`}
-                />
-              ))}
-            </svg>
-          ) : (
-            <div className="flex h-32 items-center justify-center text-neutral-foreground text-xs">
-              No trend data available.
-            </div>
-          )}
-        </div>
-      </div>
+      <EventTrend points={trends} />
 
       {/* Service health + recent issues */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -275,7 +163,7 @@ export default function Dashboard() {
         <div className="card">
           <div className="card-header">
             <h3 className="card-title">Service Health</h3>
-            <p className="card-description">Uptime and error diagnostic summary by service.</p>
+            <p className="card-description">Stored events and error counts by service.</p>
           </div>
           <div className="card-content flex flex-col gap-2.5">
             {services.length > 0 ? (

@@ -1,7 +1,7 @@
+import { DEFAULT_BASE_URL as API_BASE_URL, fetchApi, http } from "./http";
 import {
   getDummyLogs,
   getDummyLog,
-  createDummyLog,
   deleteDummyLog,
   getDummyStats,
   getDummyTrends,
@@ -12,7 +12,6 @@ import {
   getDummyReports,
 } from "./dummyData";
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 export const isDemoMode = import.meta.env.VITE_APP_ENV === "demo";
 
 export interface Log {
@@ -22,6 +21,9 @@ export interface Log {
   level: string;
   log_message: string;
   trace_id?: string;
+  span_id?: string;
+  event_type?: string;
+  occurred_at?: string;
   metadata?: Record<string, unknown>;
   created_at: string;
 }
@@ -35,7 +37,17 @@ export interface PaginatedLogs {
   total: number;
 }
 
+export interface Reliability {
+  total: number;
+  errors: number;
+  percent: number | null;
+  target: number;
+  meets_target: boolean | null;
+}
+
 export interface Stats {
+  errors_by_service?: Record<string,number>;
+  reliability?: Reliability;
   total_count: number;
   by_level: Record<string, number>;
   by_service: Record<string, number>;
@@ -47,6 +59,9 @@ export interface TrendPoint {
   timestamp: string;
   info_count: number;
   warning_count: number;
+  fatal_count?: number;
+  requests?: number;
+  failures?: number;
   error_count: number;
   total_count: number;
 }
@@ -61,11 +76,11 @@ export interface Issue {
   first_seen: string;
   last_seen: string;
   status: string;
-  assigned_to: string;
 }
 
 export interface IssueEvidence {
-  log_ids: string[];
+  log_ids?: string[];
+  attributes?: Record<string, unknown>;
   request_ids: string[];
 }
 
@@ -74,7 +89,7 @@ export interface AuditIssue {
   title: string;
   category: string;
   severity: string;
-  risk_score: number;
+  risk_score: number | null;
   endpoint?: string;
   method?: string;
   scenario: string;
@@ -96,68 +111,139 @@ export interface Alert {
   status: string;
 }
 
-export interface Report {
-  id: string;
-  title: string;
-  period: string;
-  total_events: number;
-  incidents_count: number;
-  avg_mttr: string;
-  service_uptime: Record<string, string>;
-  summary: string;
+export type ReportPeriod = "24h" | "7d" | "30d";
+export interface Measurements {
+  events: number;
+  errors: number;
+  requests: number;
+  failures: number;
+  client_errors: number;
+  success_percent: number | null;
+  latency_percent: number | null;
+  success_met: boolean | null;
+  latency_met: boolean | null;
+  budget_used_percent: number | null;
+  failures_allowed: number | null;
+  p50_ms: number | null;
+  p95_ms: number | null;
+  p99_ms: number | null;
 }
 
-export async function fetchApi<T>(path: string, options?: RequestInit): Promise<T> {
-  const url = `${API_BASE_URL}${path}`;
-  const response = await fetch(url, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(options?.headers || {}),
-    },
-  });
+export interface ServiceReport {
+  service_id: string;
+  name: string;
+  slug: string;
+  environment: string;
+  current: Measurements;
+  previous: Measurements;
+}
 
-  if (!response.ok) {
-    let errorDetail = "API request failed";
-    try {
-      const err = await response.json();
-      errorDetail = err.detail || errorDetail;
-    } catch {
-      // Ignore JSON parse failure and fallback to default errorDetail
-    }
-    throw new Error(errorDetail);
-  }
+export interface Report {
+  period: ReportPeriod;
+  start: string;
+  end: string;
+  objectives: {
+    success_percent: number;
+    latency_percent: number;
+    latency_ms: number;
+    window_days: number;
+  };
+  current: Measurements;
+  previous: Measurements;
+  services: ServiceReport[];
+  trend: TrendPoint[];
+}
 
-  return response.json();
+interface EventRecord {
+  id: string;
+  service_id: string;
+  message: string;
+  attributes: Record<string, unknown>;
+  trace_id: string | null;
+  span_id: string | null;
+  event_type: string;
+  occurred_at: string;
+  level: string;
+  created_at: string;
+}
+
+type LogService = Pick<Service, "id" | "workspace_id" | "slug"> & {
+  environment: string;
+  status: string;
+};
+
+function eventLevel(level: string) {
+  if (level === "WARNING") return "warn";
+  if (level === "CRITICAL") return "fatal";
+  return level.toLowerCase();
+}
+
+function toLog(event: EventRecord, services: LogService[]): Log {
+  const service = services.find((item) => item.id === event.service_id);
+  return {
+    id: event.id,
+    service: service?.slug ?? event.service_id,
+    environment: service?.environment ?? "unknown",
+    level:
+      event.level === "warn"
+        ? "WARNING"
+        : event.level === "fatal"
+          ? "CRITICAL"
+          : event.level.toUpperCase(),
+    log_message: event.message,
+    metadata: event.attributes,
+    trace_id: event.trace_id ?? undefined,
+    span_id: event.span_id ?? undefined,
+    event_type: event.event_type,
+    occurred_at: event.occurred_at,
+    created_at: event.created_at,
+  };
 }
 
 export const api = {
-  getLogs: (service?: string, level?: string): Promise<PaginatedLogs> => {
-    if (isDemoMode) {
-      return getDummyLogs(service, level);
-    }
-    const params = new URLSearchParams();
-    if (service) params.append("service", service);
-    if (level) params.append("level", level);
-    const queryString = params.toString() ? `?${params.toString()}` : "";
-    return fetchApi<PaginatedLogs>(`/events${queryString}`);
+  getWorkspace: () => fetchApi<{ id: string }>("/workspace"),
+
+  getLogServices: async (): Promise<LogService[]> => {
+    const workspace = await api.getWorkspace();
+    return api.listServices(workspace.id);
   },
 
-  getLog: (id: string): Promise<Log> => {
-    if (isDemoMode) {
-      return getDummyLog(id);
-    }
-    return fetchApi<Log>(`/events/${id}`);
-  },
-
-  createLog: (log: Omit<Log, "id" | "created_at">): Promise<Log> => {
-    if (isDemoMode) {
-      return createDummyLog(log);
-    }
-    return fetchApi<Log>("/events", {
-      method: "POST",
-      body: JSON.stringify(log),
+  getLogs: async (
+    service?: string,
+    level?: string,
+    registered?: LogService[],
+  ): Promise<PaginatedLogs> => {
+    if (isDemoMode) return getDummyLogs(service, level);
+    const services = registered ?? (await api.getLogServices());
+    const serviceId = services.find((item) => item.slug === service)?.id;
+    if (service && !serviceId) throw new Error("Unknown service");
+    const result = await fetchApi<{
+      items: EventRecord[];
+      size: number;
+      page: number;
+      total: number;
+      next: string | null;
+      prev: string | null;
+    }>("/events", {
+      params: { service_id: serviceId, level: level && eventLevel(level) },
     });
+    return {
+      data: result.items.map((event) => toLog(event, services)),
+      limit: result.size,
+      offset: (result.page - 1) * result.size,
+      total: result.total,
+      next: result.next,
+      prev: result.prev,
+    };
+  },
+
+  getLog: async (id: string): Promise<Log> => {
+    if (isDemoMode) return getDummyLog(id);
+    const [event, services] = await Promise.all([
+      fetchApi<EventRecord>(`/events/${id}`),
+      api.getLogServices(),
+    ]);
+    return toLog(event, services);
   },
 
   deleteLog: (id: string): Promise<{ status: string }> => {
@@ -168,6 +254,9 @@ export const api = {
       method: "DELETE",
     });
   },
+
+  getReliability: async (): Promise<Reliability | undefined> =>
+    isDemoMode ? (await getDummyStats()).reliability : fetchApi<Reliability>("/events/reliability"),
 
   getStats: (): Promise<Stats> => {
     if (isDemoMode) {
@@ -190,7 +279,12 @@ export const api = {
     return fetchApi<Issue[]>("/events/issues");
   },
 
-  getAuditIssues: (filters?: { id?: string; severity?: string; category?: string; endpoint?: string }): Promise<AuditIssue[]> => {
+  getAuditIssues: (filters?: {
+    id?: string;
+    severity?: string;
+    category?: string;
+    endpoint?: string;
+  }): Promise<AuditIssue[]> => {
     if (isDemoMode) {
       return getDummyAuditIssues(filters);
     }
@@ -202,24 +296,23 @@ export const api = {
       if (filters.endpoint) params.append("endpoint", filters.endpoint);
     }
     const queryString = params.toString() ? `?${params.toString()}` : "";
-    return fetchApi<AuditIssue[]>(`/issues${queryString}`);
+    return fetchApi<{ items: AuditIssue[] }>(`/issues${queryString}`).then(
+      ({ items }) => items,
+    );
   },
 
-  exportAuditPdf: async (payload: { filters?: Record<string, unknown>; date_range?: Record<string, string>; issue_ids?: string[] }): Promise<Blob> => {
+  exportAuditPdf: async (payload: {
+    filters?: Record<string, unknown>;
+    issue_ids?: string[];
+  }): Promise<Blob> => {
     if (isDemoMode) {
       return exportDummyAuditPdf();
     }
-    const response = await fetch(`${API_BASE_URL}/audit/export/pdf`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
+    const response = await http.post<Blob>("/audit/export/pdf", payload, {
+      responseType: "blob",
+      headers: { Accept: "application/pdf" },
     });
-    if (!response.ok) {
-      throw new Error("Failed to export PDF");
-    }
-    return response.blob();
+    return response.data;
   },
 
   getAlerts: (): Promise<Alert[]> => {
@@ -229,11 +322,123 @@ export const api = {
     return fetchApi<Alert[]>("/events/alerts");
   },
 
-  getReports: (): Promise<Report[]> => {
-    if (isDemoMode) {
-      return getDummyReports();
-    }
-    return fetchApi<Report[]>("/events/reports");
+  getReports: (period: ReportPeriod = "30d", serviceId?: string): Promise<Report> => {
+    if (isDemoMode) return getDummyReports(period, serviceId);
+    return fetchApi<Report>("/events/reports", {
+      params: { period, service_id: serviceId || undefined },
+    });
   },
+
+  searchIssues: (
+    query: string,
+    limit = 20,
+  ): Promise<{ items: AuditIssue[]; query: string }> => {
+    if (isDemoMode) {
+      return Promise.resolve({ items: [], query });
+    }
+    return fetchApi<{ items: AuditIssue[]; query: string }>("/issues/search", {
+      method: "POST",
+      body: JSON.stringify({ query, limit }),
+    });
+  },
+
+  subscribeToLogStream: (
+    onMessage: (data: Record<string, unknown>) => void,
+    onError?: (err: Event) => void,
+  ): (() => void) => {
+    if (isDemoMode || typeof EventSource === "undefined" || !API_BASE_URL) {
+      return () => {};
+    }
+    const source = new EventSource(`${API_BASE_URL}/events/stream`);
+    source.onmessage = (event) => {
+      try {
+        onMessage(JSON.parse(event.data));
+      } catch {
+        onMessage({ raw: event.data });
+      }
+    };
+    if (onError) {
+      source.onerror = onError;
+    }
+    return () => source.close();
+  },
+
+  listServices: (workspaceId: string) =>
+    fetchApi<Service[]>("/services", { params: { workspace_id: workspaceId } }),
+  createService: (
+    body: Omit<Service, "id" | "created_at" | "slug" | "status"> & {
+      slug?: string;
+      status?: Service["status"];
+    },
+  ) => fetchApi<Service>("/services", { method: "POST", body }),
+  updateService: (
+    id: string,
+    body: Partial<Pick<Service, "name" | "slug" | "environment" | "status">>,
+  ) => fetchApi<Service>(`/services/${id}`, { method: "PATCH", body }),
+  deleteService: (id: string) =>
+    fetchApi<void>(`/services/${id}`, { method: "DELETE" }),
+
+  listAccessKeys: (workspaceId: string) =>
+    fetchApi<AccessKey[]>("/access-keys", {
+      params: { workspace_id: workspaceId },
+    }),
+  createAccessKey: (
+    body: Pick<AccessKey, "workspace_id" | "name" | "service_ids">,
+  ) =>
+    fetchApi<AccessKey & { raw_key: string }>("/access-keys", {
+      method: "POST",
+      body,
+    }),
+  updateAccessKey: (id: string, service_ids: string[]) =>
+    fetchApi<AccessKey>(`/access-keys/${id}`, {
+      method: "PATCH",
+      body: { service_ids },
+    }),
+  deleteAccessKey: (id: string) =>
+    fetchApi<void>(`/access-keys/${id}`, { method: "DELETE" }),
+
+  listUsers: (workspaceId: string) =>
+    fetchApi<WorkspaceUser[]>("/users", {
+      params: { workspace_id: workspaceId },
+    }),
+  createUser: (
+    body: Omit<WorkspaceUser, "id" | "created_at" | "is_active"> & {
+      password: string;
+      is_active?: boolean;
+    },
+  ) => fetchApi<WorkspaceUser>("/users", { method: "POST", body }),
+  updateUser: (
+    id: string,
+    body: Partial<Omit<WorkspaceUser, "id" | "workspace_id" | "created_at">>,
+  ) => fetchApi<WorkspaceUser>(`/users/${id}`, { method: "PATCH", body }),
+  deleteUser: (id: string) =>
+    fetchApi<void>(`/users/${id}`, { method: "DELETE" }),
 };
 
+interface WorkspaceRecord {
+  id: string;
+  workspace_id: string;
+  created_at: string;
+}
+
+export interface Service extends WorkspaceRecord {
+  name: string;
+  slug: string;
+  environment: "development" | "staging" | "production";
+  status: "active" | "inactive";
+}
+
+export interface AccessKey extends WorkspaceRecord {
+  name: string;
+  key_prefix: string;
+  is_active: boolean;
+  service_ids: string[];
+}
+
+export interface WorkspaceUser extends WorkspaceRecord {
+  email: string;
+  first_name: string;
+  last_name: string;
+  role: "owner" | "admin" | "member";
+  is_active: boolean;
+}

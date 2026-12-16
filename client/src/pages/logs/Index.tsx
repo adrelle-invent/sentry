@@ -1,11 +1,10 @@
-import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { useCallback, useEffect, useState } from "react";
+import { api, isDemoMode } from "@/lib/api";
 import type { Log } from "@/lib/api";
 import {
   Database,
   Filter,
   Info,
-  PlusCircle,
   RefreshCw,
   Search,
   Trash2,
@@ -18,42 +17,32 @@ export default function LogsExplorer() {
   const [selectedLog, setSelectedLog] = useState<Log | null>(null);
 
   // Trace logs (logs with same trace_id)
-  const [traceLogs, setTraceLogs] = useState<Log[]>([]);
+  const traceLogs = selectedLog?.trace_id
+    ? logs.filter((log) => log.trace_id === selectedLog.trace_id && log.id !== selectedLog.id)
+    : [];
 
   // Filtering states
   const [serviceFilter, setServiceFilter] = useState("");
   const [levelFilter, setLevelFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
 
-  // Ingest form states
-  const [ingestService, setIngestService] = useState("auth-service");
-  const [ingestEnvironment, setIngestEnvironment] = useState("production");
-  const [ingestLevel, setIngestLevel] = useState("INFO");
-  const [ingestMessage, setIngestMessage] = useState(
-    "User authenticated successfully.",
-  );
-  const [ingestTraceId, setIngestTraceId] = useState("trc_92a18d");
-  const [ingestMetadata, setIngestMetadata] = useState(
-    JSON.stringify({ user_id: "usr_291", ip: "192.168.1.105" }, null, 2),
-  );
-  const [ingestError, setIngestError] = useState("");
-  const [ingesting, setIngesting] = useState(false);
-
   // Extract unique services from logs for filters
   const [availableServices, setAvailableServices] = useState<string[]>([]);
 
-  const loadLogs = async () => {
+  const loadLogs = useCallback(async () => {
     setLoading(true);
     try {
+      const registered = isDemoMode ? [] : await api.getLogServices();
       const response = await api.getLogs(
         serviceFilter || undefined,
         levelFilter || undefined,
+        registered,
       );
       const data = response.data;
       setLogs(data);
 
       // Collect unique services for filter list
-      const svcs = new Set<string>();
+      const svcs = new Set(registered.map((item) => item.slug));
       data.forEach((l) => {
         if (l.service) svcs.add(l.service);
       });
@@ -63,63 +52,12 @@ export default function LogsExplorer() {
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    loadLogs();
   }, [serviceFilter, levelFilter]);
 
-  // Load trace logs when selected log changes
   useEffect(() => {
-    if (selectedLog && selectedLog.trace_id) {
-      const traces = logs.filter(
-        (l) => l.trace_id === selectedLog.trace_id && l.id !== selectedLog.id,
-      );
-      setTraceLogs(traces);
-    } else {
-      setTraceLogs([]);
-    }
-  }, [selectedLog, logs]);
-
-  const handleIngest = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIngestError("");
-    setIngesting(true);
-
-    let parsedMeta = null;
-    if (ingestMetadata.trim()) {
-      try {
-        parsedMeta = JSON.parse(ingestMetadata);
-      } catch (err) {
-        setIngestError("Invalid JSON in metadata field.");
-        setIngesting(false);
-        return;
-      }
-    }
-
-    try {
-      await api.createLog({
-        service: ingestService,
-        environment: ingestEnvironment,
-        level: ingestLevel,
-        log_message: ingestMessage,
-        trace_id: ingestTraceId || undefined,
-        metadata: parsedMeta || undefined,
-      });
-
-      // Clear ingestion inputs or reset defaults
-      setIngestMessage("");
-      // Reset default trace ID to something unique
-      setIngestTraceId("trc_" + Math.random().toString(36).substring(2, 10));
-
-      // Reload logs
-      await loadLogs();
-    } catch (error: any) {
-      setIngestError(error.message || "Failed to ingest log");
-    } finally {
-      setIngesting(false);
-    }
-  };
+    const timer = window.setTimeout(loadLogs, 150);
+    return () => window.clearTimeout(timer);
+  }, [loadLogs]);
 
   const handleDelete = async (id: string) => {
     if (
@@ -150,7 +88,7 @@ export default function LogsExplorer() {
 
   return (
     <div className="split-layout">
-      {/* Side Filters & Ingestion Form */}
+      {/* Side Filters */}
       <aside className="split-layout-aside gap-4">
         {/* Filters Card */}
         <div className="card">
@@ -205,100 +143,6 @@ export default function LogsExplorer() {
                 <option value="CRITICAL">CRITICAL</option>
               </select>
             </div>
-          </div>
-        </div>
-
-        {/* Mock Log Ingestor Card */}
-        <div className="card">
-          <div className="card-header pb-2">
-            <h3 className="card-title text-sm flex items-center gap-2">
-              <PlusCircle className="h-4 w-4" />
-              <span>Ingest Mock Event</span>
-            </h3>
-          </div>
-          <div className="card-content">
-            <form onSubmit={handleIngest} className="flex flex-col gap-3">
-              <div className="grid grid-cols-2 gap-2">
-                <div className="form-group">
-                  <label className="form-label">Service</label>
-                  <input
-                    type="text"
-                    required
-                    value={ingestService}
-                    onChange={(e) => setIngestService(e.target.value)}
-                    className="form-input font-mono text-xs"
-                  />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Env</label>
-                  <input
-                    type="text"
-                    required
-                    value={ingestEnvironment}
-                    onChange={(e) => setIngestEnvironment(e.target.value)}
-                    className="form-input font-mono text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div className="form-group">
-                  <label className="form-label">Level</label>
-                  <select
-                    value={ingestLevel}
-                    onChange={(e) => setIngestLevel(e.target.value)}
-                    className="form-select font-mono text-xs"
-                  >
-                    <option value="INFO">INFO</option>
-                    <option value="WARNING">WARNING</option>
-                    <option value="ERROR">ERROR</option>
-                    <option value="CRITICAL">CRITICAL</option>
-                  </select>
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Trace ID</label>
-                  <input
-                    type="text"
-                    placeholder="None"
-                    value={ingestTraceId}
-                    onChange={(e) => setIngestTraceId(e.target.value)}
-                    className="form-input font-mono text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Message</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Log message details..."
-                  value={ingestMessage}
-                  onChange={(e) => setIngestMessage(e.target.value)}
-                  className="form-input text-xs"
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Metadata (JSON)</label>
-                <textarea
-                  placeholder="{}"
-                  value={ingestMetadata}
-                  onChange={(e) => setIngestMetadata(e.target.value)}
-                  className="form-textarea font-mono text-xs h-24"
-                />
-              </div>
-
-              {ingestError && <div className="form-error">{ingestError}</div>}
-
-              <button
-                type="submit"
-                className="button w-full cursor-pointer flex items-center justify-center gap-1 py-1.5"
-                disabled={ingesting}
-              >
-                <span>Ingest Event</span>
-              </button>
-            </form>
           </div>
         </div>
       </aside>
@@ -363,7 +207,7 @@ export default function LogsExplorer() {
                           </span>
                         </td>
                         <td className="text-xs font-mono text-muted-foreground whitespace-nowrap">
-                          {new Date(log.created_at).toLocaleString()}
+                          {new Date(log.occurred_at ?? log.created_at).toLocaleString()}
                         </td>
                         <td className="font-semibold text-sm">{log.service}</td>
                         <td className="font-mono text-xs truncate max-w-[300px]">
@@ -443,7 +287,7 @@ export default function LogsExplorer() {
                 </div>
                 <div>
                   <span className="text-xs text-muted-foreground block">
-                    Timestamp
+                    Persisted
                   </span>
                   <span className="font-mono text-xs">
                     {new Date(selectedLog.created_at).toLocaleString()}
@@ -456,6 +300,18 @@ export default function LogsExplorer() {
                   <span className="font-mono text-xs">
                     {selectedLog.trace_id || "—"}
                   </span>
+                </div>
+                <div>
+                  <span className="text-xs text-muted-foreground block">Occurred</span>
+                  <span className="font-mono text-xs">{new Date(selectedLog.occurred_at ?? selectedLog.created_at).toLocaleString()}</span>
+                </div>
+                <div>
+                  <span className="text-xs text-muted-foreground block">Span ID</span>
+                  <span className="font-mono text-xs break-all">{selectedLog.span_id ?? "—"}</span>
+                </div>
+                <div className="col-span-2">
+                  <span className="text-xs text-muted-foreground block">Event type</span>
+                  <span className="font-mono text-xs">{selectedLog.event_type ?? "log"}</span>
                 </div>
               </div>
 
@@ -492,8 +348,8 @@ export default function LogsExplorer() {
                       [selectedLog, ...traceLogs]
                         .sort(
                           (a, b) =>
-                            new Date(a.created_at).getTime() -
-                            new Date(b.created_at).getTime(),
+                            new Date(a.occurred_at ?? a.created_at).getTime() -
+                            new Date(b.occurred_at ?? b.created_at).getTime(),
                         )
                         .map((tLog) => (
                           <div key={tLog.id} className="relative py-1">
@@ -516,7 +372,7 @@ export default function LogsExplorer() {
                                 </span>
                                 <span className="text-[10px] text-muted-foreground font-mono">
                                   {new Date(
-                                    tLog.created_at,
+                                    tLog.occurred_at ?? tLog.created_at,
                                   ).toLocaleTimeString()}
                                 </span>
                               </div>
