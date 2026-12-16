@@ -1,0 +1,47 @@
+from sqlalchemy import (
+    BigInteger,
+    Column,
+    DateTime,
+    ForeignKey,
+    Index,
+    Table,
+    Uuid,
+)
+
+from common.base_model import Base
+
+LATENCY_BOUNDS = (25, 50, 100, 200, 300, 500, 750, 1000, 2000, 5000, 10000)
+COUNTERS = (
+    "events",
+    "debug_count",
+    "info_count",
+    "warn_count",
+    "error_count",
+    "fatal_count",
+    "requests",
+    "failures",
+    "client_errors",
+    *(f"le_{limit}" for limit in LATENCY_BOUNDS),
+)
+service_metrics = Table(
+    "service_metrics",
+    Base.metadata,
+    Column(
+        "workspace_id",
+        Uuid,
+        ForeignKey("workspaces.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column(
+        "service_id",
+        Uuid,
+        ForeignKey("services.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("bucket", DateTime(timezone=True), primary_key=True),
+    *(
+        Column(key, BigInteger, nullable=False, server_default="0")
+        for key in COUNTERS
+    ),
+    Index("ix_service_metrics_time", "workspace_id", "bucket"),
+)

@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Index,
     String,
     Text,
     UniqueConstraint,
@@ -25,6 +26,16 @@ from modules.tenancy.models import Workspace
 class Event(Base, UUIDMixin, TenancyMixin):
     __tablename__ = "events"
     __table_args__ = (
+        Index("ix_events_workspace_occurred", "workspace_id", "occurred_at"),
+        Index("ix_events_workspace_time", "workspace_id", "created_at"),
+        Index(
+            "ix_events_unassigned_errors",
+            "created_at",
+            "id",
+            postgresql_where=text(
+                "issue_id IS NULL AND level IN ('error','fatal')"
+            ),
+        ),
         UniqueConstraint(
             "workspace_id",
             "idempotency_key",
@@ -47,6 +58,11 @@ class Event(Base, UUIDMixin, TenancyMixin):
         ForeignKey("issues.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
+    )
+    event_type: Mapped[str] = mapped_column(String(64), server_default="log")
+    span_id: Mapped[str | None] = mapped_column(String(64))
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
     )
     trace_id: Mapped[str | None] = mapped_column(
         String(64), nullable=True, index=True
