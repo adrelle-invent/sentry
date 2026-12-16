@@ -39,3 +39,17 @@ it("loads a 30-day report by default and forwards a selected service and period"
     url: "/events/reports", params: { period: "7d", service_id: "s1" },
   }));
 });
+
+it("sends live sign-in credentials in the request body", async () => {
+  const request = vi.spyOn(http, "request").mockResolvedValue({
+    data: { access_token: "test-session" },
+  });
+  await expect(api.login("owner@example.org", "sample")).resolves.toEqual({
+    access_token: "test-session",
+  });
+  expect(request).toHaveBeenCalledWith(expect.objectContaining({
+    url: "/auth/login",
+    method: "POST",
+    data: { email: "owner@example.org", password: "sample" },
+  }));
+});

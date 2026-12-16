@@ -37,7 +37,7 @@ export class ApiError extends Error {
 type TokenGetter = () => string | null | undefined | Promise<string | null | undefined>;
 
 let tokenGetter: TokenGetter = () =>
-  typeof window !== "undefined" ? window.localStorage.getItem("access_token") : null;
+  typeof window !== "undefined" ? window.sessionStorage.getItem("access_token") : null;
 
 export function setAccessTokenGetter(getter: TokenGetter): void {
   tokenGetter = getter;

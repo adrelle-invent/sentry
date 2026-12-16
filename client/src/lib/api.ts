@@ -207,6 +207,11 @@ function toLog(event: EventRecord, services: LogService[]): Log {
 }
 
 export const api = {
+  login: (email: string, password: string) =>
+    fetchApi<{ access_token: string }>("/auth/login", {
+      method: "POST",
+      body: { email, password },
+    }),
   getWorkspace: () => fetchApi<{ id: string }>("/workspace"),
 
   getLogServices: async (): Promise<LogService[]> => {

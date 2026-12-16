@@ -102,6 +102,23 @@ export default function Layout() {
       {/* Main content */}
       <div className="app-shell-main">
         <header className="app-shell-header justify-end" role="banner">
+          {!isDemoMode && (
+            sessionStorage.getItem("access_token") ? (
+              <button
+                className="button button-outline button-sm mr-3"
+                onClick={() => {
+                  sessionStorage.removeItem("access_token");
+                  window.location.replace(routes.login.path);
+                }}
+              >
+                Sign out
+              </button>
+            ) : (
+              <NavLink to={routes.login.path} className="button button-outline button-sm mr-3">
+                Sign in
+              </NavLink>
+            )
+          )}
           {isDemoMode && (
             <span className="badge badge-warning badge-mono text-[10px] mr-3">
               DEMO MODE

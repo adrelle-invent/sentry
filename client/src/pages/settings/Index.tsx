@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { routes } from "@/routes/manifest";
 import { Dialog } from "radix-ui";
 import {
   KeyRound,
@@ -443,6 +445,11 @@ export default function WorkspaceSettings() {
     return (
       <p role="status" className="card-well">
         {error || "Loading workspace…"}
+        {error && (
+          <Link className="button button-outline ml-3" state={{ settings: true }} to={routes.login.path}>
+            Sign in as administrator
+          </Link>
+        )}
       </p>
     );
   const name =
