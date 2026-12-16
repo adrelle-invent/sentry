@@ -9,6 +9,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     Index,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -42,6 +43,10 @@ class Event(Base, UUIDMixin, TenancyMixin):
         ),
     )
 
+    # Keep the original counter slot when a different connection deletes a row.
+    metric_slot: Mapped[int] = mapped_column(
+        SmallInteger, server_default=text("mod(pg_backend_pid(), 8)")
+    )
     idempotency_key: Mapped[str] = mapped_column(
         String(128),
         nullable=False,

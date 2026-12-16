@@ -4,6 +4,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    SmallInteger,
     Table,
     Uuid,
 )
@@ -39,6 +40,7 @@ service_metrics = Table(
         primary_key=True,
     ),
     Column("bucket", DateTime(timezone=True), primary_key=True),
+    Column("metric_slot", SmallInteger, primary_key=True, server_default="0"),
     *(
         Column(key, BigInteger, nullable=False, server_default="0")
         for key in COUNTERS
