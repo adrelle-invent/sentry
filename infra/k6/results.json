@@ -1,0 +1,130 @@
+{
+  "1000": {
+    "duration_ms": 13142.169873,
+    "iterations": {
+      "count": 1000,
+      "rate": 76.09093548961464
+    },
+    "events_accepted": {
+      "count": 100000,
+      "rate": 7609.093548961464
+    },
+    "events_rejected": {
+      "count": 0,
+      "rate": 0
+    },
+    "http_req_duration": {
+      "p(95)": 119.54127929999997,
+      "p(99)": 204.25215874999998,
+      "max": 232.624379,
+      "avg": 51.353739169,
+      "med": 42.321113499999996
+    },
+    "http_req_failed": {
+      "rate": 0,
+      "passes": 0,
+      "fails": 1000
+    },
+    "data_sent": {
+      "count": 43731982,
+      "rate": 3327607.4211949883
+    },
+    "configuration": "batches=1000 rate=80 vus=8 consumers=4",
+    "max_sampled_stream_length": 11500,
+    "last_sampled_rollup": 76200,
+    "verified_drain_ms": 18588,
+    "persisted": 100000,
+    "errors": 1000,
+    "linked": 1000,
+    "issues": 4,
+    "p95_persist_ms": 1894.183,
+    "rollup_total": 100000,
+    "eligible": 99000,
+    "failed": 1000,
+    "4xx": 1000,
+    "le500": 94916,
+    "events_per_second_including_drain": 5379.81
+  },
+  "20000": {
+    "duration_ms": 403569.567774,
+    "iterations": {
+      "rate": 49.55775062603345,
+      "count": 20000
+    },
+    "events_accepted": {
+      "count": 1832300,
+      "rate": 4540.233323604055
+    },
+    "events_rejected": {
+      "count": 167700,
+      "rate": 415.54173899929054
+    },
+    "http_req_duration": {
+      "p(99)": 174.18925230999994,
+      "max": 338.237511,
+      "avg": 36.53127041449998,
+      "med": 28.784986500000002,
+      "p(95)": 90.88110519999998
+    },
+    "http_req_failed": {
+      "rate": 0.08385,
+      "passes": 1677,
+      "fails": 18323
+    },
+    "data_sent": {
+      "count": 883972871,
+      "rate": 2190385.355059842
+    },
+    "configuration": "batches=20000 rate=50 vus=8 consumers=4",
+    "max_sampled_stream_length": 100000,
+    "last_sampled_rollup": 1747700,
+    "verification_error": "Shell parsing failed after the k6 summary. No final drain or database check."
+  },
+  "tuned": {
+    "duration_ms": 406724.172966,
+    "iterations": {
+      "count": 20000,
+      "rate": 49.173374314469115
+    },
+    "events_accepted": {
+      "count": 2000000,
+      "rate": 4917.337431446912
+    },
+    "events_rejected": {
+      "count": 0,
+      "rate": 0
+    },
+    "http_req_duration": {
+      "avg": 47.79754171925005,
+      "med": 36.4096585,
+      "p(95)": 132.89736559999983,
+      "p(99)": 212.53834222999967,
+      "max": 583.184134
+    },
+    "http_req_failed": {
+      "rate": 0,
+      "passes": 0,
+      "fails": 20000
+    },
+    "data_sent": {
+      "count": 883972871,
+      "rate": 2173396.4434759463
+    },
+    "retried_batches": 0,
+    "configuration": "batches=20000 rate=50 vus=8 consumers=4 retries=12 postgres=-c max_wal_size=8GB -c checkpoint_timeout=15min -c shared_buffers=512MB",
+    "max_sampled_stream_length": 98000,
+    "last_sampled_rollup": 1998400,
+    "verified_drain_ms": 412724,
+    "persisted": 2000000,
+    "errors": 20000,
+    "linked": 20000,
+    "issues": 4,
+    "p95_persist_ms": 11860.66014999942,
+    "rollup_total": 2000000,
+    "eligible": 1980000,
+    "failed": 20000,
+    "4xx": 20000,
+    "le500": 1898274,
+    "events_per_second_including_drain": 4845.85
+  }
+}
