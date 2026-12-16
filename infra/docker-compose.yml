@@ -80,6 +80,11 @@ services:
         reservations:
           memory: 128m
 
+  incident_worker:
+    extends:
+      service: issue_auditor
+    command: python -m modules.telemetry.incident_worker
+
   issue_auditor:
     restart: unless-stopped
     build:

@@ -17,6 +17,7 @@ from modules.telemetry.dashboard import (
 from modules.telemetry.enums import ServiceEnvironment, ServiceStatus
 from modules.telemetry.models.access_key import AccessKey
 from modules.telemetry.models.event import Event
+from modules.telemetry.models.incident import Incident
 from modules.telemetry.models.issue import Issue
 from modules.telemetry.models.service import Service
 from modules.telemetry.services.access_key_service import generate_access_key
@@ -180,7 +181,7 @@ async def update_service(
 )
 async def delete_service(db: TxSessionDep, service_id: UUID):
     service = await find_service(db, service_id)
-    for model in (Event, Issue):
+    for model in (Event, Issue, Incident):
         if await db.scalar(
             select(model.id).where(model.service_id == service_id).limit(1)
         ):
