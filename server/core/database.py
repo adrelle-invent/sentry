@@ -19,6 +19,7 @@ engine: AsyncEngine = create_async_engine(
     pool_timeout=30,
     pool_pre_ping=True,  # Tests connection liveness before checkout
     pool_recycle=1800,  # Recycle connections every 30 mins
+    connect_args={"command_timeout": 30, "timeout": 10},
 )
 
 async_session_factory = async_sessionmaker(

@@ -1,25 +1,31 @@
 import asyncio
 import json
+import os
 import signal
+import socket
 from typing import Any
 
 from redis.asyncio import Redis, ResponseError
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import models  # noqa: F401
-from core.cache import redis
+from core.config import settings
 from core.database import async_session_factory, engine
 from core.logger import get_logger
 from modules.telemetry.models.event import Event
+from modules.telemetry.models.service import Service
+from modules.telemetry.schemas.event import QueuedEvent
 
 logger = get_logger(__name__)
 
 STREAM_KEY = "events"
 GROUP_NAME = "telemetry-events"
-CONSUMER_NAME = "events-worker-1"
+CONSUMER_NAME = f"{os.getenv('CONSUMER_NAME', 'events')}-{socket.gethostname()}-{os.getpid()}"
 
-BATCH_SIZE = 50
+BATCH_SIZE = 500
 BLOCK_MS = 2000
 MIN_IDLE_MS = 30000
 RECLAIM_INTERVAL_SEC = 10.0
@@ -59,43 +65,82 @@ async def ensure_consumer_group(redis: Redis) -> None:
             raise
 
 
+async def persist_batch(db: AsyncSession, rows: list[dict]) -> None:
+    # One lookup for all service/workspace pairs, including on replay.
+    pairs = {(r["workspace_id"], r["service_id"]) for r in rows}
+    valid = set(
+        (
+            await db.execute(
+                select(Service.workspace_id, Service.id)
+                .where(tuple_(Service.workspace_id, Service.id).in_(pairs))
+                .with_for_update(read=True, key_share=True)
+            )
+        ).all()
+    )
+    accepted = [
+        r for r in rows if (r["workspace_id"], r["service_id"]) in valid
+    ]
+    if len(accepted) != len(rows):
+        logger.warning(
+            "events_discarded_invalid_service", count=len(rows) - len(accepted)
+        )
+    if not accepted:
+        return
+    stmt = (
+        insert(Event.__table__)
+        .returning(Event.id)
+        .on_conflict_do_nothing(
+            index_elements=[Event.workspace_id, Event.idempotency_key]
+        )
+    )
+    try:
+        async with db.begin_nested():
+            await db.execute(stmt, accepted)
+    except (DataError, IntegrityError) as exc:
+        if len(accepted) == 1:
+            if not isinstance(exc, DataError):
+                raise
+            logger.warning(
+                "event_discarded_data_error",
+                sqlstate=getattr(exc.orig, "sqlstate", None),
+            )
+            return
+        middle = len(accepted) // 2
+        await persist_batch(db, accepted[:middle])
+        await persist_batch(db, accepted[middle:])
+
+
 async def process_entry(
     redis: Redis,
     async_session_factory: async_sessionmaker[AsyncSession],
     entries,
 ) -> None:
-
-    stream_ids = []
-    idempotency_keys = []
-    events = []
-
-    for stream_id, entry in entries:
-        stream_ids.append(stream_id)
-        event = Event(**decode_payload(entry))
-        events.append(event)
-        idempotency_keys.append(event.idempotency_key)
-
-    async with async_session_factory() as session:
-        async with session.begin():
-            existing_result = await session.execute(
-                select(Event.idempotency_key).where(
-                    Event.idempotency_key.in_(idempotency_keys)
-                )
+    if not entries:
+        return
+    rows = []
+    for stream_id, fields in entries:
+        try:
+            event = QueuedEvent.model_validate(decode_payload(fields))
+            rows.append(event.model_dump(exclude={"issue_id"}))
+        except (ValueError, TypeError, RecursionError) as exc:
+            logger.warning(
+                "malformed_event_discarded",
+                stream_id=str(stream_id),
+                reason=type(exc).__name__,
             )
-
-            existing_keys = set(existing_result.scalars().all())
-            new_events = [
-                ev for ev in events if ev.idempotency_key not in existing_keys
-            ]
-
-            if new_events:
-                session.add_all(new_events)
-
-        logger.debug("Persisted %d telemetry events", len(new_events))
-
-    await redis.xack(STREAM_KEY, GROUP_NAME, *stream_ids)
-
-    # TODO: how to invalidate cache? burst?
+    if rows:
+        async with async_session_factory() as session, session.begin():
+            await persist_batch(session, rows)
+    # Redis 8.2+. Never trim pending or unread entries from another group.
+    await redis.execute_command(
+        "XACKDEL",
+        STREAM_KEY,
+        GROUP_NAME,
+        "ACKED",
+        "IDS",
+        len(entries),
+        *(entry[0] for entry in entries),
+    )
 
 
 async def reclaim_pending_entries(
@@ -114,17 +159,23 @@ async def reclaim_pending_entries(
             count=BATCH_SIZE,
         )
 
-        if not claimed_entries:
-            break
-
-        # TODO: catch exceptions
-        await process_entry(redis, async_session_factory, claimed_entries)
+        if claimed_entries:
+            await process_entry(redis, async_session_factory, claimed_entries)
 
         if next_start_id in ("0-0", b"0-0"):
             break
 
 
 async def run_worker() -> None:
+    # Decode individual entries ourselves so invalid UTF-8 cannot break XREADGROUP.
+    redis = Redis(
+        host=settings.REDIS_HOST,
+        port=settings.REDIS_PORT,
+        decode_responses=False,
+        protocol=2,
+        socket_timeout=5,
+        socket_connect_timeout=3,
+    )
     stop_event = asyncio.Event()
     loop = asyncio.get_running_loop()
 
@@ -135,39 +186,41 @@ async def run_worker() -> None:
             pass
 
     last_reclaim = 0.0
-
+    connected = False
+    delay = 1
     try:
-        await ensure_consumer_group(redis)
-        logger.info(
-            "Worker started stream=%s group=%s consumer=%s",
-            STREAM_KEY,
-            GROUP_NAME,
-            CONSUMER_NAME,
-        )
-
         while not stop_event.is_set():
-            now = loop.time()
-            if now - last_reclaim >= RECLAIM_INTERVAL_SEC:
-                last_reclaim = now
-                try:
+            try:
+                if not connected:
+                    await ensure_consumer_group(redis)
+                    # Clean up acknowledged entries from older worker versions.
+                    await redis.execute_command(
+                        "XTRIM", STREAM_KEY, "MAXLEN", "=", 0, "ACKED"
+                    )
+                    connected = True
+                now = loop.time()
+                if now - last_reclaim >= RECLAIM_INTERVAL_SEC:
+                    last_reclaim = now
                     await reclaim_pending_entries(redis, async_session_factory)
-                except Exception:
-                    logger.exception("Error reclaiming pending entries")
-
-            streams = await redis.xreadgroup(
-                groupname=GROUP_NAME,
-                consumername=CONSUMER_NAME,
-                streams={STREAM_KEY: ">"},
-                count=BATCH_SIZE,
-                block=BLOCK_MS,
-            )
-
-            if not streams:
-                continue
-
-            for _stream_name, entries in streams:
-                # TODO: catch exceptions
-                await process_entry(redis, async_session_factory, entries)
+                streams = await redis.xreadgroup(
+                    groupname=GROUP_NAME,
+                    consumername=CONSUMER_NAME,
+                    streams={STREAM_KEY: ">"},
+                    count=BATCH_SIZE,
+                    block=BLOCK_MS,
+                )
+                for _, entries in streams or []:
+                    await process_entry(redis, async_session_factory, entries)
+                delay = 1
+            except Exception as exc:
+                connected = False
+                logger.error(
+                    "consumer_retry", error_type=type(exc).__name__, delay=delay
+                )
+                try:
+                    await asyncio.wait_for(stop_event.wait(), timeout=delay)
+                except TimeoutError:
+                    delay = min(delay * 2, 30)
     finally:
         logger.info("Shutting down worker %s...", CONSUMER_NAME)
         await redis.aclose()

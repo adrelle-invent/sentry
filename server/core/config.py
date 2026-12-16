@@ -30,6 +30,7 @@ class Settings(BaseSettings):
 
     # Application
     APP_NAME: str = "AD. Sentry"
+    DASHBOARD_WORKSPACE_SLUG: str = "ad-sentry"
     APP_VERSION: str = "0.1.0"
     APP_ENV: Literal["local", "staging", "production"] = "local"
     APP_DEBUG: bool = True
@@ -47,6 +48,13 @@ class Settings(BaseSettings):
     # Redis
     REDIS_HOST: str = "redis"
     REDIS_PORT: int = Field(default=6379, ge=1, le=65535)
+
+    EVENT_STREAM_CAPACITY: int = Field(default=100000, ge=100)
+    INGEST_REQUESTS_PER_SECOND: int = Field(default=200, ge=1)
+    ERROR_FREE_TARGET: float = Field(default=99.9, ge=0, le=100)
+    ISSUE_AI_MODEL: str | None = None
+    ISSUE_AI_BASE_URL: str = "https://api.openai.com/v1"
+    ISSUE_AI_API_KEY: SecretStr | None = None
 
     # Database
     DB_CONNECTION: str = "postgresql+asyncpg"
@@ -67,6 +75,12 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=1440, ge=1)
     REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=7, ge=1)
     JWT_ALGORITHM: str = "HS256"
+
+    # Alerts / Twilio (optional; falls back to structured log alerts when unset)
+    TWILIO_ACCOUNT_SID: str | None = None
+    TWILIO_AUTH_TOKEN: SecretStr | None = None
+    TWILIO_FROM_NUMBER: str | None = None
+    TWILIO_TO_NUMBER: str | None = None
 
 
 settings = Settings()

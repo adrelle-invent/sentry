@@ -7,42 +7,43 @@ from fastapi import Depends, FastAPI
 from fastapi.encoders import jsonable_encoder
 from redis import RedisError
 from redis.asyncio import Redis
+from redis.asyncio.retry import Retry
+from redis.backoff import NoBackoff
 
 from core.config import settings
+from core.exceptions import AppError
 from core.logger import get_logger
 
 logger = get_logger(__name__)
 
 T = TypeVar("T")
-StreamValue = bytes | bytearray | memoryview | str | float
 
 redis = Redis(
     host=settings.REDIS_HOST,
     port=int(settings.REDIS_PORT),
     decode_responses=True,
     protocol=2,
-    socket_timeout=5.0,
-    socket_connect_timeout=3.0,
+    socket_timeout=2.0,
+    socket_connect_timeout=1.0,
+    retry=Retry(NoBackoff(), 0),
     health_check_interval=30,
 )
 
 
 @asynccontextmanager
 async def cache_lifespan(app: FastAPI):
-    """Ensure Redis connection is established before application starts."""
+    """Probe Redis without preventing HTTP 503 responses during an outage."""
     try:
         await redis.ping()
         logger.info("redis_connection_established")
     except Exception as e:
         logger.error("redis_connection_failed", error=str(e))
-        raise RuntimeError(
-            f"Critical infrastructure failure: Could not connect to Redis. {e}"
-        ) from e
+        # Start in degraded mode so ingestion can return HTTP 503.
 
     yield
 
     """Gracefully close the Redis connection pool on shutdown."""
-    await redis.close()
+    await redis.aclose()
     logger.info("redis_connection_closed_gracefully")
 
 
@@ -150,13 +151,44 @@ class Cache:
             logger.warning("redis_lock_error_fallback", key=key, error=str(e))
             return await fetch_func()
 
-    async def xadd(self, stream_key: str, raw: dict):
-        try:
-            fields: dict[StreamValue, StreamValue] = {"payload": self._serialize_value(raw)}
-            return await self.client.xadd(stream_key, fields)
-        except Exception as e:
-            logger.warning("Cache xadd error for key=%s: %s", stream_key, e)
-            return None
+    async def xadd(self, stream_key: str, raw: dict, source: str = "internal"):
+        ids = await self.xadd_batch(stream_key, [raw], source)
+        return ids[0] if ids else None
+
+    async def xadd_batch(
+        self, stream_key: str, items: list[dict], source: str = "internal"
+    ) -> list[str]:
+        if not items:
+            return []
+        result = await self.client.eval(
+            ENQUEUE,
+            2,
+            stream_key,
+            f"ingest:rate:{source}",
+            settings.EVENT_STREAM_CAPACITY,
+            settings.INGEST_REQUESTS_PER_SECOND,
+            *(
+                json.dumps(item, allow_nan=False, separators=(",", ":"))
+                for item in items
+            ),
+        )
+        if result == -1:
+            raise AppError("Ingestion rate exceeded", 429, "INGEST_LIMIT")
+        return result
+
+
+# One round trip per request. Reject a whole batch before writing if full.
+ENQUEUE = """
+local requests = redis.call('INCR', KEYS[2])
+if requests == 1 then redis.call('EXPIRE', KEYS[2], 1) end
+if requests > tonumber(ARGV[2]) then return -1 end
+if redis.call('XLEN', KEYS[1]) + #ARGV - 2 > tonumber(ARGV[1]) then return {} end
+local ids = {}
+for i = 3, #ARGV do
+    ids[#ids + 1] = redis.call('XADD', KEYS[1], '*', 'payload', ARGV[i])
+end
+return ids
+"""
 
 cache = Cache(client=redis)
 
