@@ -29,7 +29,7 @@ Keep Dashboard for current health. Add service objectives to service detail. Sta
 | [HTTP ingestion](../server/modules/telemetry/router.py) | Service-scoped API keys, single and batch routes, schema validation, whole-batch rejection and mixed-batch tests | Count rejections separately from worker discards |
 | [Event processing](../server/modules/telemetry/worker.py) | Redis consumer groups, PostgreSQL persistence and deduplication, pending work recovery | Quantify loss and recovery under faults. Define replay behavior after expiry |
 | [Issue grouping](../server/modules/telemetry/services/issue_service.py) | Grouping, status filters, versioned resolution history, admin controls and automatic regressions | Similarity lookup across different fingerprints |
-| [Metrics](../server/modules/telemetry/services/metrics.py) | Transactional counter slots, fixed objectives, on-demand multi-window burn signals, trends and reports | Service overrides, scheduled evaluation, incident state and durable rollups |
+| [Metrics](../server/modules/telemetry/services/metrics.py) | Transactional counter slots, per-service objectives, shared burn signals, scheduled [incident evaluation](../server/modules/telemetry/services/incidents.py), timelines and reports | Durable rollups |
 | [Delivery](../server/modules/telemetry/outbox_worker.py) | Transactional jobs and retries for regressions, fatal issues and first crossing of ten lifetime occurrences, log and Twilio channels | SLO incident alerts, recipient preferences, in-app and email delivery |
 | [Historical search](../server/modules/telemetry/models/issue.py) | Nullable 1,536-dimensional issue vector and keyword search in the router | Populate vectors, query neighbors, display fixes from related issues and evaluate relevance |
 
@@ -72,12 +72,12 @@ Use one evaluator. Store optional success and latency compliance percentages per
 
 For each objective, divide the observed fraction of bad requests by the allowed fraction. Require targets strictly between 0% and 100%. For example, 1% failures at a 99.9% success target burns budget at 10×.
 
-| Proposed shared rule | Long window | Short window | Required burn in both |
+| Shared rule | Long window | Short window | Required burn in both |
 | --- | --- | --- | --- |
 | Critical | 1 hour | 5 minutes | ≥ 14.4× |
 | Warning | 6 hours | 30 minutes | ≥ 6× |
 
-Maintain one active incident per workspace, service and objective. Escalate the existing incident when both rules fire. Missing data cannot prove recovery. Choose a minimum sample count and sustained recovery interval using replay tests before enabling notifications. Keep issues independent of incidents.
+Maintain one active incident per workspace, service and objective. Escalate the existing incident when both rules fire. Missing data cannot prove recovery. The initial policy requires fresh traffic, 100 eligible requests in five minutes and five consecutive below-threshold evaluations for recovery. Revisit these defaults with representative traffic before enabling notifications. Keep issues independent of incidents.
 
 Use the existing outbox for degradation, recovery and regression. Store per-user preferences by event type and channel. Default in-app on for all three and email on for degradation only. Deduplicate by transition, recipient and channel. Account for possible duplicate external delivery after a worker crash. Review existing fatal and lifetime-count alerts before enabling overlapping notifications.
 
@@ -102,7 +102,7 @@ Start with 90 days total and measure compressed bytes per event before consideri
 | --- | --- | --- |
 | 0. Throughput and recovery | Reproduce the isolated k6 baseline, profile the limiting stage, then test malformed inputs and worker restarts | Record hardware, offered and accepted rates, drain time, rejects and final counts. Reconcile retries and document any loss |
 | 1. Issue recovery (implemented) | Resolve, undo, reopen, notes, history and exact recurrence | Four events stay resolved. A fifth in-window reopens once. Duplicate, stale, concurrent and unauthorized actions pass tests |
-| 2. Reliability monitoring | Service overrides, shared burn rules and incident timeline | Replay spikes, sustained failures, low traffic and recovery. Verify one incident per objective |
+| 2. Reliability monitoring (implemented) | Service overrides, shared burn rules and incident timeline | [Concurrent replay](../server/scripts/validate_incidents.py) covers low traffic, escalation, target changes, independent objectives, missing minutes, recovery and recurrence |
 | 3. Delivery | In-app and email preferences through the outbox | Simulate provider failure, retries and worker restart. Verify recipient isolation |
 | 4. History | Durable rollups, verified archives and expiry | Compare 30-day reports and issue totals before and after expiry. Restore a sample partition |
 | 5. Similar fixes and reports | Contextual vector retrieval, then historical insights | Test known paraphrases against unrelated issues. Verify annual totals from a seeded year without raw events |

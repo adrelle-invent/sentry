@@ -72,7 +72,20 @@ Each service in `GET /api/v1/events/reports` includes `burn.success` and `burn.l
 
 Divide the observed bad fraction by the allowed fraction. A 5xx consumes success budget. An eligible completion over 500 ms consumes latency budget. A window with no eligible requests returns null. Critical requires at least 14.4× for both 5 and 60 minutes. Warning requires at least 6× for both 30 and 360 minutes. Critical takes precedence. If neither rule fires, the state is unknown without recent five-minute traffic and below threshold otherwise.
 
-The Reports panel is an on-demand signal. Low traffic can make one failure dominate a window. Incident creation, recovery policy and notifications remain separate work.
+Admins can set optional `success_target` and `latency_target` percentages in service settings. Both accept up to three decimal places strictly between 0 and 100. Clear a field or send null to restore the default (99.9% successful, 95% within 500 ms). Service rows and single-service reports use the effective targets. Workspace totals use defaults.
+
+### Automatic incidents
+
+Apply `alembic upgrade head` from the server environment before starting the updated API and Compose `incident_worker`. The worker runs ten seconds after each UTC minute boundary. It reads the preceding six hours of completed minute counters. Reports include the current partial minute and show burn even at low volume, so their signal can differ from incident state.
+
+- Evaluate active services with at least one eligible request in the last completed minute and at least 100 in the last five. These are initial learning defaults.
+- Open one incident per workspace, service and objective. Keep the original target through recovery. Escalate warning to critical once and retain peak severity.
+- Resolve after five consecutive minute checks below both trigger rules. Missing traffic, inactive services, skipped minutes and renewed breaches interrupt recovery. A subsequent breach creates a new incident.
+- Commit the workspace cursor and transitions together. Duplicate or older checks are ignored. After downtime the worker evaluates the latest window and skips missed checks. Late counters contribute to future windows without retroactively rewriting timelines.
+
+Use the Incidents page or `GET /api/v1/incidents?status=active`. Select `status=resolved` for history. Filter by `service_id` and advance `offset` by 50 while `has_more` is true. Each transition records burn rates and the five-minute eligible count. Issue resolution remains independent. Incident notifications are deferred to the delivery phase.
+
+Run `bash infra/test-workers.sh` for the isolated migration and concurrent incident replay.
 
 ## Delivery contract
 
