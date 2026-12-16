@@ -26,10 +26,10 @@ Keep Dashboard for current health. Add service objectives to service detail. Sta
 
 | Area | Present in the working tree | Remaining work |
 | --- | --- | --- |
-| [HTTP ingestion](../server/modules/telemetry/router.py) | Single and batch routes, schema validation before enqueue, whole-batch rejection on validation errors | Verify service-scoped producer authorization and rejection metrics. Exercise mixed batches |
+| [HTTP ingestion](../server/modules/telemetry/router.py) | Service-scoped API keys, single and batch routes, schema validation, whole-batch rejection and mixed-batch tests | Count rejections separately from worker discards |
 | [Event processing](../server/modules/telemetry/worker.py) | Redis consumer groups, PostgreSQL persistence and deduplication, pending work recovery | Quantify loss and recovery under faults. Define replay behavior after expiry |
 | [Issue grouping](../server/modules/telemetry/services/issue_service.py) | Fingerprint grouping, occurrence counts, evidence and optional analysis | Admin actions, durable history, regression detection and UI |
-| [Metrics](../server/modules/telemetry/services/metrics.py) | Minute counters, fixed objectives, trends and reports | Service overrides, rolling evaluation, incident state and durable rollups |
+| [Metrics](../server/modules/telemetry/services/metrics.py) | Transactional counter slots, fixed objectives, on-demand multi-window burn signals, trends and reports | Service overrides, scheduled evaluation, incident state and durable rollups |
 | [Delivery](../server/modules/telemetry/outbox_worker.py) | Transactional jobs and retries for fatal issues and first crossing of ten lifetime occurrences, log and Twilio channels | Transition-based alerts, recipient preferences, in-app and email delivery |
 | [Historical search](../server/modules/telemetry/models/issue.py) | Nullable 1,536-dimensional issue vector and keyword search in the router | Populate vectors, query neighbors, display prior resolutions and evaluate relevance |
 
@@ -56,7 +56,7 @@ Keep the current stack while profiling. Implement new workers as jobs in the exi
 
 Keep the existing whole-batch validation contract for the first iteration. Include the failing record index and field in validation feedback. Count rejected records separately from worker discards. Partial acceptance remains an option if producers need it. Changing it requires explicit per-record retry semantics.
 
-A 202 acknowledges enqueue. Redis loss before persistence can lose accepted records. Producers should keep stable idempotency keys across retries. Verify that retries do not double-count events, metrics or regressions. Track queue depth, oldest pending age, rejections and worker discards alongside ingestion latency.
+A 202 acknowledges enqueue. Redis loss before persistence can lose accepted records. Producers should keep stable idempotency keys across retries. Verify that retries do not double-count events, metrics or regressions. Authorization requires one PostgreSQL permission lookup per request before enqueue. Track queue depth, oldest pending age, rejections and worker discards alongside ingestion latency.
 
 ### Issue lifecycle and historical retrieval
 

@@ -48,7 +48,7 @@ RECOVERY=1 BATCHES=100 bash infra/k6/run.sh
 
 The four-consumer burst accepted 100,000 events without retries or rejections at 7,843 events/s. HTTP p95 was 72.44 ms. The run took 16.896 seconds through drain (5,919 events/s including polling). All 100,000 rows and rollup counts matched, with 1,000 errors linked to four issues. This short run does not establish sustained capacity.
 
-Recovery mode forces a single consumer and pauses only the disposable database. After Redis reports pending entries, the runner kills the consumer, resumes PostgreSQL and starts a replacement. The test fails if it cannot observe pending work, if the stream or pending list remains nonempty, or if persisted events, rollup totals or issue occurrence counts disagree with the workload.
+Recovery mode forces a single consumer and temporarily blocks inserts into the disposable events table. This keeps producer key lookups available. After Redis reports pending entries, the runner kills the consumer, resumes PostgreSQL and starts a replacement. The test fails if it cannot observe pending work, if the stream or pending list remains nonempty, or if persisted events, rollup totals or issue occurrence counts disagree with the workload.
 
 The recovery run interrupted 100 pending entries. All 10,000 accepted events persisted, the rollup totaled 10,000 and all 100 errors linked to four issues. The stream and pending list drained in 36.215 seconds from test start, including the 30-second minimum idle period for reclaim. This exercises a crash before persistence. Redis loss and crashes between commit and acknowledgement need separate tests.
 
@@ -104,3 +104,10 @@ Run `ROLLUP_TEST=1 bash infra/k6/run.sh` for the updated comparison. All four se
 | 600,000 events | 8,283 | 16.88 s | 5.6% | 108 |
 
 Use the profile command above with 3,000 or 6,000 batches. The runs drained in 33.813 and 72.438 seconds. Both reconciled all events, request counters and error links. The longer run reached the queue cap and sampled WAL waits. Short runs and host I/O variability limit comparisons. Sustained 10,000 events/s remains unverified.
+
+
+## Authenticated ingestion
+
+The runner issues a disposable API key for the four benchmark services. Earlier runs predate the authorization lookup. With `BATCHES=1000 BATCHES_PER_SECOND=80`, the local run accepted all 100,000 events without retries at 7,730 events/s, HTTP p95 116.84 ms. The pipeline drained in 16.447 seconds with all counts reconciled. This is a short burst measurement.
+
+With `RECOVERY=1 BATCHES=100`, a PostgreSQL share lock blocked event inserts for 15 seconds while allowing key verification. The worker was stopped with 100 pending entries. The replacement drained all 10,000 events in 40.562 seconds from test start. All 100 errors linked to four issues. Both the stream and pending list ended empty.

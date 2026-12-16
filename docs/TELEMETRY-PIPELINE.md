@@ -1,5 +1,24 @@
 # Telemetry ingestion and issue processing
 
+## Producer and administrator access
+
+Both event POST routes require an `X-API-Key` header. Sign in at `/login`, open Settings and create a key assigned to the services that will send events. Save the secret when shown. Each service must be active and belong to the key's workspace. An empty assignment grants no access. Send the following request with a body like the example below.
+
+```sh
+curl --fail-with-body "$SENTRY_URL/api/v1/events" \
+  -H "X-API-Key: $SENTRY_INGEST_KEY" \
+  -H 'Content-Type: application/json' \
+  --data-binary @event.json
+```
+
+The API reads the active key, expiration and service assignments from PostgreSQL once per request. It rejects a mixed unauthorized batch before Redis receives any of it. Revocation takes effect on the next lookup. Already accepted entries still drain. A database outage can prevent fresh authorization even while Redis is online. Keep retry keys stable.
+
+Live sign-in uses `POST /api/v1/auth/login` with email and password. The browser stores its bearer token in session storage for the tab. Sign-out removes the local token. The server checks the current user, workspace and role when authorizing administrators. Owners and admins can manage users and API keys, modify services and delete events. Read-only telemetry endpoints still assume a trusted dashboard network. Keep them private.
+
+For the local seed owner, run `make migrate-seed` after migrations. The script prompts for a password of at least 12 characters when creating the owner or replacing the old default hash. Noninteractive runs can supply `SEED_USER_PASSWORD` through the process environment. Sign in as `test@example.com`. Existing custom passwords are left alone.
+
+Revision `89436ecd1439` now copies explicit true grants for services within the key's workspace before removing the old JSON column. A database that already applied the original revision will skip this step. Review existing assignments in Settings, restore known grants from backup or issue replacement keys. Do not downgrade to reconstruct lost grants.
+
 ## Structured request events
 
 Emit one completion per request, including failures. Use the route template to avoid recording query strings and customer IDs. Replace the example workspace and service UUIDs with a matching pair. Generate the event timestamp at the source.
@@ -62,6 +81,8 @@ Send a single event to `POST /api/v1/events` or up to 100 events in an `events` 
 | HTTP result | Producer action |
 | --- | --- |
 | 202 | Redis accepted the write. Persistence and issue grouping run asynchronously. |
+| 401 | Supply a valid, active, unexpired key. |
+| 403 | Check workspace, service assignment and active status for every event. |
 | 422 | Correct the payload. The API validates the entire batch before enqueueing. |
 | 429 | Back off. The default limit is 200 requests per second per source IP, shared between single and batch requests. |
 | 503 or timeout | Retry with bounded exponential backoff and jitter using the original keys. A lost response can follow a successful enqueue. |
