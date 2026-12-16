@@ -11,6 +11,7 @@ import {
   AlertTriangle,
   Bell,
   FileText,
+  Settings,
   Sun,
   Moon,
 } from "lucide-react";
@@ -21,6 +22,7 @@ const NAV_ITEMS = [
   { to: routes.issues.path, label: "Issues", Icon: AlertTriangle },
   { to: routes.alerts.path, label: "Alerts", Icon: Bell },
   { to: routes.reports.path, label: "Reports", Icon: FileText },
+  { to: routes.settings.path, label: "Settings", Icon: Settings },
 ];
 
 export default function Layout() {

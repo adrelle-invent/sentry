@@ -27,6 +27,10 @@ export const routes = {
     name: "reports.index",
     path: "/reports",
   },
+  settings: {
+    name: "settings.index",
+    path: "/settings",
+  },
   login: {
     name: "auth.login",
     path: "/login",

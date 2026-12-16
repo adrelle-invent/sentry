@@ -10,6 +10,7 @@ const LogsExplorer = lazy(() => import("@/pages/logs/Index"));
 const IssuesList = lazy(() => import("@/pages/issues/Index"));
 const AlertsList = lazy(() => import("@/pages/alerts/Index"));
 const ReportsList = lazy(() => import("@/pages/reports/Index"));
+const WorkspaceSettings = lazy(() => import("@/pages/settings/Index"));
 const Welcome = lazy(() => import("@/pages/welcome/Index"));
 const Login = lazy(() => import("@/pages/auth/Login"));
 const Signup = lazy(() => import("@/pages/auth/Signup"));
@@ -113,6 +114,14 @@ const router = createBrowserRouter(
           element: (
             <Suspense fallback={<LoadingFallback />}>
               <ReportsList />
+            </Suspense>
+          ),
+        },
+        {
+          path: routes.settings.path,
+          element: (
+            <Suspense fallback={<LoadingFallback />}>
+              <WorkspaceSettings />
             </Suspense>
           ),
         },
