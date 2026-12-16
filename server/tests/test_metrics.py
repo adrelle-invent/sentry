@@ -6,7 +6,12 @@ import pytest
 from pydantic import ValidationError
 
 from modules.telemetry.schemas.event import EventCreate
-from modules.telemetry.services.metrics import summarize, window
+from modules.telemetry.services.metrics import (
+    BURN_WINDOWS,
+    burn_signal,
+    summarize,
+    window,
+)
 
 
 def request(**fields):
@@ -108,3 +113,32 @@ def test_rolling_time_windows():
         assert end == datetime(2026, 12, 15, 0, 31, tzinfo=UTC)
         assert size == count
         assert end - start == step * count == timedelta(days=days)
+
+
+@pytest.mark.parametrize(
+    ("failures", "expected"),
+    [
+        ((144, 144, 144, 144), "critical"),
+        ((143, 144, 144, 144), "warning"),
+        ((144, 144, 143, 144), "warning"),
+        ((0, 60, 60, 60), "warning"),
+        ((0, 59, 60, 60), "below_threshold"),
+        ((0, 60, 60, 59), "below_threshold"),
+    ],
+)
+def test_burn_requires_both_windows(failures, expected):
+    windows = {
+        m: Counter(requests=10000, failures=bad, le_500=10000)
+        for m, bad in zip(BURN_WINDOWS, failures, strict=True)
+    }
+    assert burn_signal(windows, latency=False)["state"] == expected
+    assert burn_signal(windows, latency=True)["state"] == "below_threshold"
+
+
+def test_latency_burn_and_missing_traffic():
+    assert burn_signal({}, latency=False)["state"] == "unknown"
+    windows = {60: Counter(requests=100, le_500=28)}
+    signal = burn_signal(windows, latency=True)
+    assert signal["rates"]["5"] is None and signal["state"] == "unknown"
+    windows[5] = windows[60]
+    assert burn_signal(windows, latency=True)["state"] == "critical"

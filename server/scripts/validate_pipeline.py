@@ -265,6 +265,12 @@ async def main():
             and data["current"]["p95_ms"] == 2000
         )
         assert round(data["current"]["latency_percent"], 2) == 66.67
+        burn = data["services"][0]["burn"]
+        # The three eligible requests are one hour old.
+        assert burn["success"]["state"] == "unknown"
+        assert burn["success"]["rates"]["5"] is None
+        assert round(burn["success"]["rates"]["360"], 2) == 333.33
+        assert round(burn["latency"]["rates"]["360"], 2) == 6.67
         assert (
             len(data["trend"]) == 24
             and sum(x["error_count"] for x in data["trend"]) == 1001
