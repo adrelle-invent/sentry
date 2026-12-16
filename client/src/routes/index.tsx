@@ -7,6 +7,7 @@ import { RefreshCw } from "lucide-react";
 // Lazy-load page modules
 const Dashboard = lazy(() => import("@/pages/dashboard/Index"));
 const LogsExplorer = lazy(() => import("@/pages/logs/Index"));
+const Incidents = lazy(() => import("@/pages/incidents/Index"));
 const IssuesList = lazy(() => import("@/pages/issues/Index"));
 const AlertsList = lazy(() => import("@/pages/alerts/Index"));
 const ReportsList = lazy(() => import("@/pages/reports/Index"));
@@ -90,6 +91,14 @@ const router = createBrowserRouter(
           element: (
             <Suspense fallback={<LoadingFallback />}>
               <LogsExplorer />
+            </Suspense>
+          ),
+        },
+        {
+          path: routes.incidents.path,
+          element: (
+            <Suspense fallback={<LoadingFallback />}>
+              <Incidents />
             </Suspense>
           ),
         },

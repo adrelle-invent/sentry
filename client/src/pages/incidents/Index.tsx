@@ -1,0 +1,102 @@
+import { useEffect, useState } from "react";
+import { api, isDemoMode, type Incident, type IncidentPage } from "@/lib/api";
+
+export function Timeline({ item, required }: { item: Incident; required: number }) {
+  const critical = item.severity === "critical";
+  return (
+    <article className="card">
+      <div className="card-header">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="card-title">{item.service}</h2>
+          <span className="badge badge-neutral">{item.environment}</span>
+          <span className={critical ? "badge badge-destructive" : "badge badge-warning"}>
+            {item.severity}
+          </span>
+          {item.resolved_at ? <span className="badge badge-success">Resolved</span>
+            : item.healthy_checks > 0 && <span className="badge badge-neutral">
+              Recovering · {item.healthy_checks}/{required} checks
+            </span>}
+        </div>
+        <p className="card-description">
+          {item.target}% {item.objective === "success" ? "successful requests" : "of requests within 500 ms"} over 30 days
+        </p>
+      </div>
+      <ol className="card-content space-y-3 text-sm">
+        {item.timeline.map((event) => (
+          <li key={event.action} className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <strong className="capitalize">{event.action}</strong>
+            <time dateTime={event.at}>{new Date(event.at).toLocaleString()}</time>
+            <span className="text-neutral-foreground">{event.requests_5m.toLocaleString()} requests in 5m</span>
+            <div className="flex flex-wrap gap-3 tabular-nums">
+              {Object.entries(event.rates).map(([minutes, rate]) => (
+                <span key={minutes}>{minutes}m {rate == null ? "—" : rate.toFixed(1) + "×"}</span>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </article>
+  );
+}
+
+export default function Incidents() {
+  const [status, setStatus] = useState<"active" | "resolved">("active");
+  const [offset, setOffset] = useState(0);
+  const [page, setPage] = useState<IncidentPage>();
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function load() {
+      try {
+        const result = await api.getIncidents(status, offset);
+        if (stopped) return;
+        setPage(result);
+        setFailed(false);
+      } catch {
+        if (!stopped) setFailed(true);
+      }
+      if (!stopped) timer = setTimeout(load, 60000);
+    }
+    void load();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [status, offset]);
+
+  function select(next: typeof status, start: number) {
+    if (next === status && start === offset) return;
+    setFailed(false);
+    setPage(undefined);
+    setStatus(next);
+    setOffset(start);
+  }
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-5">
+      <header className="flex flex-wrap justify-between items-center gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Incidents</h1>
+          <p className="text-sm text-neutral-foreground mt-1">
+            Error budget burn at each transition. Updates every minute. {isDemoMode && "Demo mode."}
+          </p>
+        </div>
+        <div className="segmented-switcher">
+          {(["active", "resolved"] as const).map((tab) => (
+            <button key={tab} className={status === tab ? "segmented-tab active" : "segmented-tab"}
+              aria-pressed={status === tab} onClick={() => select(tab, 0)}>
+              {tab === "active" ? "Active" : "Resolved"}
+            </button>
+          ))}
+        </div>
+      </header>
+      {failed && <p role="alert">Unable to refresh incidents. Retrying in one minute.</p>}
+      {!failed && !page && <p role="status">Loading incidents…</p>}
+      {page?.items.length === 0 && <p className="card-well">No {status} incidents on this page.</p>}
+      {page?.items.map((item) => <Timeline key={item.id} item={item} required={page.recovery_checks} />)}
+      <div className="flex gap-2">
+        {offset > 0 && <button className="button button-outline" onClick={() => select(status, offset - 50)}>Previous</button>}
+        {page?.has_more && <button className="button button-outline" onClick={() => select(status, offset + 50)}>Next</button>}
+      </div>
+    </div>
+  );
+}

@@ -15,6 +15,7 @@ export const routes = {
     name: "events.index",
     path: "/events",
   },
+  incidents: { name: "incidents.index", path: "/incidents" },
   issues: {
     name: "issues.index",
     path: "/issues",

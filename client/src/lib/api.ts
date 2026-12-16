@@ -229,7 +229,34 @@ function toLog(event: EventRecord, services: LogService[]): Log {
   };
 }
 
+export interface Incident {
+  id: string;
+  service: string;
+  environment: string;
+  objective: "success" | "latency";
+  severity: "warning" | "critical";
+  target: number;
+  healthy_checks: number;
+  resolved_at: string | null;
+  timeline: {
+    action: "opened" | "escalated" | "resolved";
+    at: string;
+    rates: BurnSignal["rates"];
+    requests_5m: number;
+  }[];
+}
+
+export interface IncidentPage {
+  items: Incident[];
+  has_more: boolean;
+  recovery_checks: number;
+}
+
 export const api = {
+  getIncidents: async (status: "active" | "resolved", offset: number): Promise<IncidentPage> => {
+    if (isDemoMode) return { items: [], has_more: false, recovery_checks: 5 };
+    return fetchApi<IncidentPage>("/incidents", { params: { status, offset } });
+  },
   login: (email: string, password: string) =>
     fetchApi<{ access_token: string }>("/auth/login", {
       method: "POST",

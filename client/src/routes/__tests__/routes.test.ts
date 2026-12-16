@@ -5,6 +5,7 @@ const ROUTE_MODULE_LOADERS: Record<string, () => Promise<{ default: unknown }>> 
   "/": () => import("@/pages/welcome/Index"),
   "/dashboard": () => import("@/pages/dashboard/Index"),
   "/events": () => import("@/pages/logs/Index"),
+  "/incidents": () => import("@/pages/incidents/Index"),
   "/issues": () => import("@/pages/issues/Index"),
   "/alerts": () => import("@/pages/alerts/Index"),
   "/reports": () => import("@/pages/reports/Index"),
