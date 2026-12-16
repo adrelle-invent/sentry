@@ -25,3 +25,7 @@ class Service(Base, UUIDMixin, TimestampMixin, TenancyMixin):
     )
 
     workspace: Mapped[Workspace] = relationship(back_populates="services")
+    access_keys: Mapped[list["AccessKey"]] = relationship(  # noqa: F821 # type: ignore
+        secondary="access_key_services",
+        back_populates="services",
+    )

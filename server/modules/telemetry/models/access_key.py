@@ -2,18 +2,35 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
-    JSON,
     UUID,
     Boolean,
+    Column,
     DateTime,
     ForeignKey,
     String,
+    Table,
     func,
-    text,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from common.base_model import Base, UUIDMixin
+
+access_key_services = Table(
+    "access_key_services",
+    Base.metadata,
+    Column(
+        "access_key_id",
+        UUID(as_uuid=True),
+        ForeignKey("access_keys.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column(
+        "service_id",
+        UUID(as_uuid=True),
+        ForeignKey("services.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+)
 
 
 class AccessKey(Base, UUIDMixin):
@@ -30,9 +47,6 @@ class AccessKey(Base, UUIDMixin):
         String(16), nullable=False, index=True
     )
     key_hash: Mapped[str] = mapped_column(String(255), nullable=False)
-    allowed_services: Mapped[dict[str, str]] = mapped_column(
-        JSON, nullable=False, server_default=text("'{}'")
-    )
     is_active: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, index=True
     )
@@ -46,4 +60,9 @@ class AccessKey(Base, UUIDMixin):
         DateTime(timezone=True),
         nullable=False,
         server_default=func.now(),
+    )
+
+    services: Mapped[list["Service"]] = relationship(  # noqa: F821 # type: ignore
+        secondary=access_key_services,
+        back_populates="access_keys",
     )

@@ -138,7 +138,7 @@ async def _seed_workspace(db: AsyncSession) -> None:
             name=SEED_ACCESS_KEY_NAME,
             key_prefix=prefix,
             key_hash=key_hash,
-            allowed_services={str(service.id): True},
+            services=[service],
             is_active=True,
         )
         db.add(access_key)
