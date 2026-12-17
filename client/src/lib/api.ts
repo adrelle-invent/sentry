@@ -16,11 +16,7 @@ export interface Log {
 
 export interface PaginatedLogs {
   data: Log[];
-  limit: number;
-  offset: number;
-  next: string | null;
-  prev: string | null;
-  total: number;
+  next_cursor: string | null;
 }
 
 export interface Reliability {
@@ -288,28 +284,20 @@ export const api = {
     service?: string,
     level?: string,
     registered?: LogService[],
-    page = 1,
+    cursor = "start",
   ): Promise<PaginatedLogs> => {
     const services = registered ?? (await api.getLogServices());
     const serviceId = services.find((item) => item.slug === service)?.id;
     if (service && !serviceId) throw new Error("Unknown service");
     const result = await fetchApi<{
       items: EventRecord[];
-      size: number;
-      page: number;
-      total: number;
-      next: string | null;
-      prev: string | null;
+      next_cursor: string | null;
     }>("/events", {
-      params: { service_id: serviceId, level: level && eventLevel(level), page },
+      params: { service_id: serviceId, level: level && eventLevel(level), cursor },
     });
     return {
       data: result.items.map((event) => toLog(event, services)),
-      limit: result.size,
-      offset: (result.page - 1) * result.size,
-      total: result.total,
-      next: result.next,
-      prev: result.prev,
+      next_cursor: result.next_cursor,
     };
   },
 

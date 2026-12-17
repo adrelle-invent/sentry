@@ -17,7 +17,7 @@ The API reads the active key, expiration and service assignments from PostgreSQL
 
 Apply `alembic upgrade head` before deploying the API and workers. Migration `396e92d05cf4` adds an account session version. Existing sessions must sign in again. The migration preserves existing verification timestamps. Set `FRONTEND_URL` to the browser-facing origin, defaulting to `http://localhost:3000`.
 
-Console accounts are administrator-created. Public signup is disabled. Password recovery uses a signed 30-minute link delivered through the local API log or SMTP outside local development. Password changes invalidate sessions and pending reset links. The dashboard checks `GET /api/v1/auth/me` before rendering. Dashboard data, PDF exports, heartbeat streaming and the legacy trends alias require an active, verified workspace account. Only the two event submission endpoints accept service API keys. The welcome, login, recovery and verification pages remain public.
+Console accounts are administrator-created. Public signup is disabled. Password recovery uses a signed 30-minute link delivered through the local API log or SMTP outside local development. Password changes invalidate sessions and pending reset links. The dashboard checks `GET /api/v1/auth/me` before rendering. Dashboard data, PDF exports and the legacy trends alias require an active, verified workspace account. Only the two event submission endpoints accept service API keys. The welcome, login, recovery and verification pages remain public.
 
 | Role | Console permissions |
 | --- | --- |
@@ -262,3 +262,7 @@ FROM outbox_events
 WHERE status <> 'published'
 GROUP BY event_type, status;
 ```
+
+### Event explorer
+
+Use `GET /api/v1/events?cursor=start&size=100` and pass each returned `next_cursor` as a URL-encoded query parameter, keeping filters unchanged. A null cursor ends the list. This mode reads one extra row and orders by occurrence time and ID. Numbered pages without a cursor still return exact totals for legacy clients. Event reads go directly to PostgreSQL. The old heartbeat-only stream has been removed.

@@ -98,40 +98,45 @@ async def test_workspace_lookup(dashboard):
 
 async def test_filtered_event_page(dashboard):
     client, db, _ = dashboard
-    from core.cache import get_cache
-
-    async def uncached(key, fetch):
-        return await fetch()
-
-    cache = AsyncMock()
-    cache.get_or_set_with_lock.side_effect = uncached
-    app.dependency_overrides[get_cache] = lambda: cache
     service = uuid4()
     events, count = MagicMock(), MagicMock()
     events.scalars.return_value.all.return_value = []
     count.scalar_one.return_value = 21
     db.execute.side_effect = [events, count]
-    try:
-        response = await client.get(
-            "events",
-            params={
-                "page": 2,
-                "size": 10,
-                "level": "warn",
-                "service_id": str(service),
-            },
-        )
-        assert response.status_code == 200, response.text
-        data = response.json()
-        assert "page=3" in data["next"]
-        assert "page=1" in data["prev"]
-        for call in db.execute.call_args_list:
-            stmt = call.args[0]
-            assert "workspace_id" in str(stmt.whereclause)
-            values = stmt.compile().params.values()
-            assert service in values and "warn" in values
-    finally:
-        app.dependency_overrides.pop(get_cache)
+    response = await client.get(
+        "events",
+        params={
+            "page": 2,
+            "size": 10,
+            "level": "warn",
+            "service_id": str(service),
+        },
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert "page=3" in data["next"]
+    assert "page=1" in data["prev"]
+    for call in db.execute.call_args_list:
+        stmt = call.args[0]
+        assert "workspace_id" in str(stmt.whereclause)
+        values = stmt.compile().params.values()
+        assert service in values and "warn" in values
+
+
+async def test_cursor_validation_and_bounded_read(dashboard):
+    client, db, _ = dashboard
+    for cursor in ("bad", "2026-01-01|" + str(uuid4())):
+        assert (
+            await client.get("events", params={"cursor": cursor})
+        ).status_code == 422
+    db.scalars.return_value = MagicMock()
+    db.scalars.return_value.all.return_value = []
+    response = await client.get(
+        "events", params={"cursor": "start", "size": 10}
+    )
+    assert response.json() == {"items": [], "next_cursor": None}
+    db.scalars.assert_awaited_once()
+    db.execute.assert_not_awaited()
 
 
 async def test_service_edit_and_delete_guard(dashboard):

@@ -1,15 +1,12 @@
-import asyncio
-import json
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 
-from common.pagination import PaginationParams, build_pagination_meta
+from common.pagination import build_pagination_meta
 from core.config import settings
 from core.database import SessionDep, TxSessionDep
 from core.rate_limiter import limiter
@@ -22,6 +19,7 @@ from modules.telemetry.models.metrics import metric_totals, service_metrics
 from modules.telemetry.models.outbox import OutboxEvent
 from modules.telemetry.models.service import Service
 from modules.telemetry.schemas.event import (
+    CursorPage,
     EventBatchCreate,
     EventBatchResponse,
     EventCreate,
@@ -44,25 +42,22 @@ ingest_router = APIRouter(prefix="/events")
 EventServiceDep = Annotated[EventService, Depends()]
 
 
-@router.get("", response_model=PaginatedEventsResponse[EventResponse])
+@router.get("", response_model=CursorPage | PaginatedEventsResponse)
 async def index(
     request: Request,
     db: SessionDep,
     event_service: EventServiceDep,
-    pagination: Annotated[PaginationParams, Query()],
     filters: Annotated[EventFilterParams, Query()],
 ):
-    result = await event_service.get_events(
-        db=db, pagination=pagination, filters=filters
-    )
-
+    result = await event_service.get_events(db, filters)
+    if filters.cursor is not None:
+        return result
     meta = build_pagination_meta(
-        page=result["page"],
-        size=result["size"],
+        page=filters.page,
+        size=filters.size,
         total=result["total"],
         url=request.url,
     )
-
     return {**result, **meta}
 
 
@@ -227,26 +222,6 @@ async def get_event_issues(db: SessionDep):
         }
         for issue, slug, environment in result.all()
     ]
-
-
-@router.get("/stream")
-async def stream_events(request: Request):
-    """Server-Sent Events endpoint for live log streaming."""
-
-    async def event_generator():
-        yield 'event: connected\ndata: {"status": "streaming"}\n\n'
-        while not await request.is_disconnected():
-            await asyncio.sleep(15)
-            yield f"event: heartbeat\ndata: {json.dumps({'status': 'ok'})}\n\n"
-
-    return StreamingResponse(
-        event_generator(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-        },
-    )
 
 
 @router.get("/{event_id}", response_model=EventResponse)

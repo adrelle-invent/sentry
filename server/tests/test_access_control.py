@@ -95,7 +95,6 @@ async def test_admin_writes_reject_refresh_tokens(access_client, path):
         "workspace",
         "events",
         "events/stats",
-        "events/stream",
         "events/reports",
         "events/reports/annual?year=2025",
         "issues",

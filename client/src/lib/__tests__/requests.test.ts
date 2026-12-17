@@ -8,11 +8,11 @@ afterEach(() => vi.restoreAllMocks());
 describe("dashboard requests", () => {
   it("maps event filters and paginated responses", async () => {
     const request = vi.spyOn(http, "request").mockResolvedValue({ data: {
-      items: [{ service_id: "s1", level: "fatal", message: "Timeout" }], page: 2, size: 10,
+      items: [{ service_id: "s1", level: "fatal", message: "Timeout" }], next_cursor: "next",
     } });
-    const logs = await api.getLogs("billing", "CRITICAL", services, 2);
-    expect(request).toHaveBeenCalledWith(expect.objectContaining({ params: { service_id: "s1", level: "fatal", page: 2 } }));
-    expect(logs.offset).toBe(10);
+    const logs = await api.getLogs("billing", "CRITICAL", services, "position");
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({ params: { service_id: "s1", level: "fatal", cursor: "position" } }));
+    expect(logs.next_cursor).toBe("next");
     expect(logs.data[0]).toMatchObject({ service: "billing", level: "CRITICAL", log_message: "Timeout" });
   });
 

@@ -372,3 +372,38 @@ test.describe("dashboard API responses", () => {
       .toBeGreaterThan(0);
   });
 });
+
+test.describe("event cursor navigation", () => {
+  test.use({ signedIn: true });
+  test("paging follows the server cursor and filters reset it", async ({
+    page,
+  }) => {
+    await page.route("**/api/v1/events?**", (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const first = params.get("cursor") === "start";
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              id: "1",
+              level: "error",
+              service_id: "s",
+              message: first ? "Latest event" : "Earlier event",
+              created_at: new Date().toISOString(),
+            },
+          ],
+          next_cursor: first ? "older" : null,
+        },
+      });
+    });
+    await page.goto("/events");
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(page.getByText("Earlier event")).toBeVisible();
+    await page.getByRole("button", { name: "Previous" }).click();
+    await expect(page.getByText("Latest event")).toBeVisible();
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(page.getByText("Earlier event")).toBeVisible();
+    await page.getByLabel("Severity").selectOption({ index: 1 });
+    await expect(page.getByText("Latest event")).toBeVisible();
+  });
+});

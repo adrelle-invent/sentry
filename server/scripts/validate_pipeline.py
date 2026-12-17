@@ -249,6 +249,20 @@ async def main():
             )
         async with factory.begin() as db:
             (await db.get(Service, service)).status = "active"
+        seen = set()
+        cursor = "start"
+        while cursor:
+            response = await client.get(
+                "events",
+                params={"cursor": cursor, "size": 97, "level": "error"},
+            )
+            response.raise_for_status()
+            page = response.json()
+            for event in page["items"]:
+                assert event["id"] not in seen
+                seen.add(event["id"])
+            cursor = page["next_cursor"]
+        assert len(seen) == 1000
         counts = await asyncio.gather(
             run_issue_audit_once(factory), run_issue_audit_once(factory)
         )

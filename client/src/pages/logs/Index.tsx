@@ -14,9 +14,11 @@ export default function LogsExplorer() {
   const [loading, setLoading] = useState(true);
   const [selectedLog, setSelectedLog] = useState<Log | null>(null);
 
-  const [page, setPage] = useState(1);
-  const [total, setTotal] = useState(0);
-  const [hasNext, setHasNext] = useState(false);
+  const [cursors, setCursors] = useState(["start"]);
+  const page = cursors.length;
+  const cursor = cursors[page-1];
+  const [next, setNext] = useState<string | null>(null);
+  const previous = () => setCursors((items) => items.slice(0, -1));
   const [failed, setFailed] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(false);
@@ -57,11 +59,10 @@ export default function LogsExplorer() {
         serviceFilter || undefined,
         levelFilter || undefined,
         registered,
-        page,
+        cursor,
       );
       if (request.current !== current) return;
-      setTotal(response.total);
-      setHasNext(Boolean(response.next));
+      setNext(response.next_cursor);
       const data = response.data;
       setLogs(data);
 
@@ -76,7 +77,7 @@ export default function LogsExplorer() {
     } finally {
       if (request.current === current) setLoading(false);
     }
-  }, [serviceFilter, levelFilter, page]);
+  }, [serviceFilter, levelFilter, cursor]);
 
   useEffect(() => {
     const timer = window.setTimeout(loadLogs, 0);
@@ -97,7 +98,7 @@ export default function LogsExplorer() {
       setSelectedLog(null);
       setConfirming(false);
       setDeleteError(false);
-      if (logs.length === 1 && page > 1) setPage(page - 1);
+      if (logs.length === 1 && page > 1) previous();
       else await loadLogs();
     } catch {
       setDeleteError(true);
@@ -157,7 +158,7 @@ export default function LogsExplorer() {
             id="event-service"
             value={serviceFilter}
             onChange={(e) => {
-              setPage(1);
+              setCursors(["start"]);
               setServiceFilter(e.target.value);
             }}
             className="form-select"
@@ -179,7 +180,7 @@ export default function LogsExplorer() {
             id="event-severity"
             value={levelFilter}
             onChange={(e) => {
-              setPage(1);
+              setCursors(["start"]);
               setLevelFilter(e.target.value);
             }}
             className="form-select"
@@ -266,20 +267,20 @@ export default function LogsExplorer() {
         {!loading && !failed && (
           <footer className="flex flex-wrap items-center justify-between gap-2 border-t p-4">
             <span role="status" className="text-sm text-neutral-foreground">
-              Page {page} · {filteredLogs.length} shown · {total} total
+              Page {page} · {filteredLogs.length} shown
             </span>
             <div className="flex gap-2">
               <button
                 className="button button-outline button-sm"
                 disabled={page === 1}
-                onClick={() => setPage(page - 1)}
+                onClick={previous}
               >
                 Previous
               </button>
               <button
                 className="button button-outline button-sm"
-                disabled={!hasNext}
-                onClick={() => setPage(page + 1)}
+                disabled={!next}
+                onClick={() => next && setCursors([...cursors,next])}
               >
                 Next
               </button>

@@ -11,7 +11,7 @@ from pydantic import (
     model_validator,
 )
 
-from common.pagination import PaginatedResponse
+from common.pagination import PaginatedResponse, PaginationParams
 from modules.telemetry.enums import EventLevel
 
 
@@ -128,6 +128,13 @@ class PaginatedEventsResponse(PaginatedResponse):
     items: list[EventResponse]
 
 
-class EventFilterParams(BaseModel):
+class CursorPage(BaseModel):
+    items: list[EventResponse]
+    next_cursor: str | None
+
+
+class EventFilterParams(PaginationParams):
+    cursor: str | None = Field(None, max_length=96)
+
     service_id: UUID | None = None
     level: EventLevel | None = None
