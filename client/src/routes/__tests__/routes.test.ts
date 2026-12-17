@@ -11,6 +11,8 @@ const ROUTE_MODULE_LOADERS: Record<string, () => Promise<{ default: unknown }>> 
   "/reports": () => import("@/pages/reports/Index"),
   "/settings": () => import("@/pages/settings/Index"),
   "/login": () => import("@/pages/auth/Login"),
+  "/register": () => import("@/pages/auth/AccountRequest"),
+  "/forgot-password": () => import("@/pages/auth/AccountRequest"),
   "/verify-email": () => import("@/pages/auth/VerifyEmail"),
 };
 

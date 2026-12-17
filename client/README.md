@@ -13,6 +13,10 @@ pnpm dev
 
 For a standalone dev server, copy `.env.example` to `.env` and point `VITE_API_BASE_URL` at the FastAPI service. For a same-origin reverse proxy, use `/api/v1`. Restart Vite after changing environment variables. Set `VITE_APP_ENV=demo` locally to explore sample data.
 
+## Account requests
+
+The registration and forgot-password links prepare requests for an administrator. Users send the request through their email app or team chat. Set the optional public build variable `VITE_WORKSPACE_CONTACT` to a support mailbox to prefill the recipient. Without it, users supply the recipient. Account creation and password resets still require administrator access in Settings.
+
 ## Release checks
 
 ```sh

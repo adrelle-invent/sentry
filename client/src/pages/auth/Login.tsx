@@ -1,6 +1,6 @@
 import PasswordInput from "@/components/PasswordInput";
 import { useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api, isDemoMode } from "@/lib/api";
 import { routes } from "@/routes/manifest";
 import PublicShell from "@/components/PublicShell";
@@ -81,6 +81,15 @@ export default function Login() {
                     <label htmlFor="login-password" className="form-label mb-0">
                       Password
                     </label>
+                    {!isDemoMode && (
+                      <Link
+                        to={routes.forgotPassword.path}
+                        state={{ from: location.state?.from }}
+                        className="text-sm text-primary hover:underline"
+                      >
+                        Forgot password?
+                      </Link>
+                    )}
                   </div>
                   <PasswordInput
                     id="login-password"
@@ -96,12 +105,6 @@ export default function Login() {
                 {location.state?.expired && !error && (
                   <p role="status">Your session ended. Please sign in again.</p>
                 )}
-                {!isDemoMode && (
-                  <p className="card-description">
-                    For an account or password reset, contact your workspace
-                    administrator.
-                  </p>
-                )}
                 {error && (
                   <p className="form-error" role="alert">
                     {error}
@@ -116,6 +119,18 @@ export default function Login() {
                 </button>
               </div>
             </form>
+            {!isDemoMode && (
+              <p className="text-center text-sm text-neutral-foreground border-t py-4">
+                Need an account?{" "}
+                <Link
+                  className="font-medium text-primary hover:underline"
+                  to={routes.register.path}
+                  state={{ from: location.state?.from }}
+                >
+                  Register
+                </Link>
+              </p>
+            )}
           </div>
         </div>
       </div>
