@@ -181,18 +181,7 @@ export default function Layout() {
           className={`sidebar h-dvh motion-reduce:transition-none ${compact ? "sidebar-compact" : "md:max-lg:w-52 lg:w-60"}`}
         >
           <div className="sidebar-header">
-            {compact ? (
-              <Link to={routes.home.path} aria-label="AD. Sentry home">
-                <img
-                  width="30"
-                  height="30"
-                  alt=""
-                  src={import.meta.env.BASE_URL + "favicon/favicon.svg"}
-                />
-              </Link>
-            ) : (
-              <AppLogo />
-            )}
+            <AppLogo compact={compact} />
           </div>
           <Navigation compact={compact} />
         </div>
