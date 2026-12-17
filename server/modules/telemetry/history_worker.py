@@ -11,6 +11,7 @@ from core.config import settings
 from core.database import async_session_factory as factory
 from core.database import engine
 from core.logger import get_logger
+from modules.telemetry.heartbeat import heartbeat
 from modules.telemetry.services.archive import S3, archive_batch, cleanup
 from modules.telemetry.services.rollups import compact
 from modules.tenancy.models import Workspace
@@ -78,6 +79,7 @@ async def main():
                         workspace_id=str(wid),
                         error_type=type(exc).__name__,
                     )
+            await heartbeat("history_worker")
             await asyncio.sleep(0.1 if busy else 60)
     finally:
         await engine.dispose()

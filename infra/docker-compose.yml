@@ -2,6 +2,15 @@ x-limits: &limits
   resources:
     limits: { cpus: "0.25", memory: 256m }
 
+x-worker: &worker
+  tmpfs: [/tmp]
+  healthcheck:
+    test: ["CMD", "python", "-c", "from pathlib import Path; import time,sys; sys.exit(time.time()-Path('/tmp/worker-progress').stat().st_mtime >= 150)"]
+    interval: 30s
+    timeout: 5s
+    retries: 2
+    start_period: 90s
+
 x-server: &server
   build: ../server
   restart: unless-stopped
@@ -10,9 +19,14 @@ x-server: &server
     redis:
       condition: service_healthy
   volumes:
-    - ../server:/app:ro
-    - /app/.venv
-    - /dev/null:/app/.env:ro
+    - ../server/alembic:/app/alembic:ro
+    - ../server/alembic.ini:/app/alembic.ini:ro
+    - ../server/common:/app/common:ro
+    - ../server/core:/app/core:ro
+    - ../server/main.py:/app/main.py:ro
+    - ../server/models:/app/models:ro
+    - ../server/modules:/app/modules:ro
+    - ../server/scripts:/app/scripts:ro
   deploy: *limits
 
 services:
@@ -20,8 +34,13 @@ services:
     build: ../client
     ports: ["127.0.0.1:3000:3000"]
     volumes:
-      - ../client:/app
-      - /app/node_modules
+      - ../client/src:/app/src:ro
+      - ../client/public:/app/public:ro
+      - ../client/index.html:/app/index.html:ro
+      - ../client/vite.config.ts:/app/vite.config.ts:ro
+    env_file:
+      - path: ../client/.env
+        required: false
     deploy:
       resources:
         limits: { cpus: "0.50", memory: 512m }
@@ -38,22 +57,23 @@ services:
       start_period: 10s
 
   events_consumer:
-    <<: *server
+    <<: [*server, *worker]
     command: python -m modules.telemetry.worker
 
   issue_auditor:
-    <<: *server
+    <<: [*server, *worker]
     command: python -m modules.telemetry.issue_auditor
 
   incident_worker:
-    <<: *server
+    <<: [*server, *worker]
     command: python -m modules.telemetry.incident_worker
 
   outbox_worker:
-    <<: *server
+    <<: [*server, *worker]
     command: python -m modules.telemetry.outbox_worker
 
   history_worker:
+    <<: *worker
     profiles: [history]
     restart: unless-stopped
     build:

@@ -8,7 +8,6 @@ from redis import RedisError
 from sqlalchemy.exc import SQLAlchemyError
 
 from core.cache import Cache, get_cache
-from core.config import settings
 from core.database import get_db
 from main import app
 from modules.telemetry.incident_worker import completed_through
@@ -34,11 +33,11 @@ async def dependencies(monkeypatch):
 
 async def test_liveness_is_independent_of_readiness(dependencies):
     client, db, redis = dependencies
-    redis.xlen.return_value = 0
+    redis.eval.return_value = 1
     assert (await client.get("/readyz")).status_code == 200
-    redis.xlen.return_value = settings.EVENT_STREAM_CAPACITY
+    redis.eval.return_value = 0
     assert (await client.get("/readyz")).status_code == 503
-    redis.xlen.side_effect = RedisError()
+    redis.eval.side_effect = RedisError()
     assert (await client.get("/readyz")).status_code == 503
     db.scalar.side_effect = SQLAlchemyError()
     assert (await client.get("/readyz")).status_code == 503
@@ -56,10 +55,13 @@ async def test_pipeline_requires_admin_and_reports_age(
         app.dependency_overrides, require_admin, lambda: object()
     )
     old = datetime.now(UTC) - timedelta(seconds=90)
+    redis.mget.return_value = ["1", None, "1", "1", None]
     redis.eval.return_value = [5, f"{int(old.timestamp() * 1000)}-1"]
     db.scalar.side_effect = [None, old]
     db.execute.return_value = [(OutboxStatus.pending, 2, old)]
     data = (await client.get("/api/v1/pipeline")).json()
+    assert data["workers"]["events_consumer"]
+    assert not data["workers"]["issue_auditor"]
     assert data["global_stream_depth"] == 5
     assert data["oldest_queued_seconds"] >= 90
     assert data["oldest_unaudited_error_seconds"] is None

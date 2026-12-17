@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 import models  # noqa: F401
 from core.database import async_session_factory, engine
 from core.logger import get_logger
+from modules.telemetry.heartbeat import heartbeat
 from modules.telemetry.services.issue_service import IssueService
 
 logger = get_logger(__name__)
@@ -45,6 +46,7 @@ async def run_issue_auditor() -> None:
         while not stop_event.is_set():
             try:
                 summary = await run_issue_audit_once(async_session_factory)
+                await heartbeat("issue_auditor")
                 if summary["audited_events"]:
                     continue
             except Exception:

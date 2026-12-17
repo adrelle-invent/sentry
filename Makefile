@@ -21,7 +21,7 @@ help:
 	@echo "  make types           - Export OpenAPI spec and generate TypeScript definitions"
 
 up:
-	$(COMPOSE) up -d --build --renew-anon-volumes
+	$(COMPOSE) up -d --build
 
 down:
 	$(COMPOSE) down

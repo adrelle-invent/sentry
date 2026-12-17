@@ -74,7 +74,38 @@ class Cache:
 
 
 # One round trip per request. Reject a whole batch before writing if full.
-ENQUEUE = """
+# Leave headroom for consumer groups, keys and stream overhead. Redis with
+# maxmemory=0 has no configured memory ceiling.
+MEMORY_GUARD = """
+local info = redis.call('INFO', 'memory')
+local limit = tonumber(string.match(info, 'maxmemory:(%d+)'))
+local used = tonumber(string.match(info, 'used_memory:(%d+)'))
+local budget = limit * 0.9 - used
+"""
+
+
+async def queue_ready(client: Redis) -> bool:
+    return bool(
+        await client.eval(
+            MEMORY_GUARD
+            + """
+        if limit > 0 and budget <= 0 then return 0 end
+        return redis.call('XLEN', KEYS[1]) < tonumber(ARGV[1]) and 1 or 0
+        """,
+            1,
+            "events",
+            settings.EVENT_STREAM_CAPACITY,
+        )
+    )
+
+
+ENQUEUE = (
+    MEMORY_GUARD
+    + """
+if limit > 0 then
+    for i = 3, #ARGV do budget = budget - #ARGV[i] - 128 end
+    if budget <= 0 then return {} end
+end
 local requests = redis.call('INCR', KEYS[2])
 if requests == 1 then redis.call('EXPIRE', KEYS[2], 1) end
 if requests > tonumber(ARGV[2]) then return -1 end
@@ -85,6 +116,7 @@ for i = 3, #ARGV do
 end
 return ids
 """
+)
 
 cache = Cache(client=redis)
 

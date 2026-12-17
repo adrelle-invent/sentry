@@ -8,6 +8,7 @@ import models  # noqa: F401
 from core.cache import redis, stream_state
 from core.database import async_session_factory, engine
 from core.logger import get_logger
+from modules.telemetry.heartbeat import heartbeat
 from modules.telemetry.services.incidents import evaluate
 from modules.tenancy.models import Workspace
 
@@ -54,6 +55,7 @@ async def run():
             )
             try:
                 await tick(end)
+                await heartbeat("incident_worker")
             except Exception:
                 logger.exception("incident_tick_failed")
             delay = (

@@ -8,6 +8,7 @@ import models  # noqa: F401
 from core.config import settings
 from core.database import async_session_factory, engine
 from core.logger import get_logger
+from modules.telemetry.heartbeat import heartbeat
 from modules.telemetry.models.issue import Issue
 from modules.telemetry.models.outbox import OutboxEvent, OutboxStatus
 from modules.telemetry.services.alert_service import AlertPayload, AlertService
@@ -148,9 +149,12 @@ async def run(kind, analyzer=None):
     alerts = AlertService()
     while True:
         try:
-            if await dispatch_once(
+            sent = await dispatch_once(
                 async_session_factory, kind, alerts, analyzer
-            ):
+            )
+            if kind == "issue.alert":
+                await heartbeat("outbox_worker")
+            if sent:
                 continue
         except Exception as exc:
             logger.error("outbox_database_error", error_type=type(exc).__name__)

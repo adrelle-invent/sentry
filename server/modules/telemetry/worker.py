@@ -15,6 +15,7 @@ import models  # noqa: F401
 from core.config import settings
 from core.database import async_session_factory, engine
 from core.logger import get_logger
+from modules.telemetry.heartbeat import heartbeat
 from modules.telemetry.models.event import Event
 from modules.telemetry.models.service import Service
 from modules.telemetry.schemas.event import QueuedEvent
@@ -211,6 +212,7 @@ async def run_worker() -> None:
                 )
                 for _, entries in streams or []:
                     await process_entry(redis, async_session_factory, entries)
+                await heartbeat("events_consumer")
                 delay = 1
             except Exception as exc:
                 connected = False

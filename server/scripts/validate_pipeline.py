@@ -215,6 +215,19 @@ async def main():
         assert (await client.get("events/reliability")).json()[
             "percent"
         ] is None
+        # The disposable Redis starts without a memory ceiling.
+        used = (await redis.info("memory"))["used_memory"]
+        await redis.config_set("maxmemory", int(used * 1.03))
+        try:
+            assert (await client.get("http://test/readyz")).status_code == 503
+            rejected = await client.post(
+                "events/batch", json={"events": [valid]}
+            )
+            assert rejected.status_code == 503, rejected.text
+            assert await redis.xlen("events") == 0
+        finally:
+            await redis.config_set("maxmemory", 0)
+        assert (await client.get("http://test/readyz")).status_code == 200
         for batch in range(11):
             start = (batch % 10) * 100
             rows = [

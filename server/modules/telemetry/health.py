@@ -8,12 +8,13 @@ from redis import RedisError
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
-from core.cache import CacheDep, stream_state
+from core.cache import CacheDep, queue_ready, stream_state
 from core.config import settings
 from core.database import SessionDep
 from core.rate_limiter import limiter
 from modules.telemetry.dashboard import dashboard_workspace_id
 from modules.telemetry.enums import EventLevel
+from modules.telemetry.heartbeat import worker_status
 from modules.telemetry.models.event import Event
 from modules.telemetry.models.incident import Evaluation
 from modules.telemetry.models.outbox import OutboxEvent, OutboxStatus
@@ -28,10 +29,7 @@ async def readiness(request: Request, db: SessionDep, cache: CacheDep):
     try:
         async with asyncio.timeout(3):
             await db.scalar(select(1))
-            if (
-                await cache.client.xlen("events")
-                >= settings.EVENT_STREAM_CAPACITY
-            ):
+            if not await queue_ready(cache.client):
                 raise HTTPException(503, "Event queue full")
     except (RedisError, SQLAlchemyError, OSError, TimeoutError) as exc:
         raise HTTPException(503, "Dependency unavailable") from exc
@@ -43,6 +41,7 @@ async def pipeline(db: SessionDep, cache: CacheDep):
     """Stream load is global. Database ages and job counts are workspace scoped."""
     try:
         depth, oldest_ms = await stream_state(cache.client)
+        workers = await worker_status(cache.client)
     except (RedisError, OSError) as exc:
         raise HTTPException(503, "Queue unavailable") from exc
     wid = dashboard_workspace_id()
@@ -81,6 +80,7 @@ async def pipeline(db: SessionDep, cache: CacheDep):
         return max(0, int((now - stamp).total_seconds())) if stamp else None
 
     return {
+        "workers": workers,
         "global_stream_depth": depth,
         "global_stream_capacity": settings.EVENT_STREAM_CAPACITY,
         "oldest_queued_seconds": age(
