@@ -1,69 +1,31 @@
-# Reliability, Logging & Error Handling
+# Pipeline diagnostics
 
-This document establishes the standards for telemetry, structured logging (`structlog`), request tracing, and global error handling across the backend services of the **ADrelle** platform.
+Start with `make ps` and `make logs`. Check API liveness, dependency readiness and worker progress separately.
 
----
+| Signal | Interpretation |
+| --- | --- |
+| [GET /healthz](http://localhost:3001/healthz) | The API can answer a request. This probe skips database and queue checks. |
+| [GET /readyz](http://localhost:3001/readyz) | PostgreSQL responds and Redis reports room under the stream and memory thresholds. A later batch can still exceed available space. |
+| `GET /api/v1/pipeline` | An admin session can inspect worker activity, queue depth and age, outstanding errors, evaluation age and outbox jobs. |
+| Compose worker health | Each container checks the age of its own progress marker. Docker marks a stale container unhealthy. Automatic restart requires process exit. |
 
-## 1. Structured Logging with `structlog`
+The queue and worker roles are shared. The database lag and job counts relate to the dashboard workspace. A role can report active while one replica has stalled. See [probe implementation](../server/modules/telemetry/health.py) and [worker heartbeat behavior](TELEMETRY-PIPELINE.md#pipeline-operations).
 
-To ensure production logs are machine-readable, indexable, and rich with context, all backend services use `structlog` configured for JSON output in production and human-readable console formatting during local development.
+## Investigate a symptom
 
-### Configuration Standards
+| Symptom | First checks |
+| --- | --- |
+| API responds but readiness returns 503 | Check database connectivity from the API container, Redis availability and queue pressure. A healthy local PostgreSQL container says nothing about a remote Supabase target. |
+| Events return 202 but reports lag | Compare queue age and consumer progress. Check PostgreSQL write failures. Preserve Redis data while events are pending. |
+| Events appear but errors remain ungrouped | Inspect the oldest unaudited error and the issue auditor logs. |
+| Incident state looks stale | Check the evaluation cursor, queued work, service status and minimum eligible traffic in the [incident rules](TELEMETRY-PIPELINE.md#automatic-incidents). |
+| No notifications arrive | Check user preferences, outbox status and provider configuration. The outbox heartbeat covers the issue alert loop only. |
+| History worker is inactive | This is expected until the [history profile](TELEMETRY-PIPELINE.md#enable-the-worker) is configured and started. |
 
-* **Context Binding:** Use context variables to automatically inject request-scoped metadata (such as `request_id`, `user_id`, and `client_ip`) into every log entry.
-* **Log Levels:**
-* `DEBUG`: Detailed diagnostic information for local troubleshooting.
-* `INFO`: Normal operational events (e.g., server startup, background task completion).
-* `WARNING`: Non-critical anomalies that do not disrupt service execution.
-* `ERROR`: Failures requiring immediate attention or alerting.
+## Correlate logs
 
+The [HTTP middleware](../server/core/middleware.py) accepts an incoming `X-Request-ID` or generates one. It binds that ID to the request log context and adds it to normal responses with `X-Process-Time` in seconds. An event’s `trace_id` comes from the monitored application and can span multiple events.
 
+The [logger](../server/core/logger.py) writes to stdout. Its renderer checks `ENVIRONMENT` while the settings model defines `APP_ENV`. Setting `APP_ENV=production` alone currently leaves the console renderer active. Verify emitted output before configuring a JSON log collector.
 
----
-
-## 2. Request Tracing & Correlation IDs
-
-Every incoming HTTP request is assigned a unique tracking identifier to enable end-to-end telemetry across database queries, application logs, and external API calls.
-
-### Middleware Implementation
-
-1. **Correlation ID Generation:** A custom middleware checks incoming headers for `X-Request-ID`. If absent, it generates a new UUIDv4 correlation ID.
-2. **Context Var Propagation:** The ID is stored in a Python `contextvars.ContextVar`, making it globally accessible to any function or database session within the request lifecycle without explicit parameter passing.
-3. **Response Header:** The correlation ID is reflected back to the client in the `X-Request-ID` response header for client-side debugging.
-
----
-
-## 3. Global Error Handling & Domain Exceptions
-
-To prevent unhandled exceptions from leaking stack traces or returning inconsistent error structures, all errors are caught by global exception handlers in FastAPI (`server/main.py`).
-
-### Standardized Error Envelope
-
-Every error response returned by the API follows a strict JSON structure:
-
-```json
-{
-  "error": {
-    "code": "DOMAIN_ERROR_CODE",
-    "message": "Human-readable description of the error.",
-    "details": {}
-  },
-  "request_id": "uuid-v4-correlation-id"
-}
-
-```
-
-### Domain Exceptions (`exceptions.py`)
-
-Business modules must define custom exceptions inheriting from a base `DomainError` class. These exceptions map cleanly to specific HTTP status codes (e.g., `404 Not Found`, `409 Conflict`, `422 Unprocessable Entity`), keeping routers clean and business logic testable.
-
----
-
-## 4. Health Checks & Reliability Probes
-
-To integrate smoothly with container orchestrators and monitoring tools, the application provides standardized health check endpoints:
-
-* **Liveness Probe (`/health/live`):** Verifies that the FastAPI application process is running and responsive.
-* **Readiness Probe (`/health/ready`):** Validates external dependencies, including active connectivity to the PostgreSQL database and Redis cache.
-
----
+Treat logs as sensitive. Verification previews contain signed links in every environment. Local password resets also appear in logs. Redact links, keys and session tokens before sharing diagnostics.

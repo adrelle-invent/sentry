@@ -1,6 +1,6 @@
 # Development guide
 
-Follow the [quickstart](../README.md#-quickstart-guide) for a fresh checkout. Run Make commands from the repository root. Use `make logs` to follow services and `make down` to stop them without deleting named volumes.
+Follow the [quickstart](../README.md#quickstart) for a fresh checkout. Run Make commands from the repository root. Use `make logs` to follow services and `make down` to stop them without deleting named volumes.
 
 ## Database selection
 
@@ -13,6 +13,21 @@ Every `make up` starts PostgreSQL 18 with pgvector, Redis, Vite, FastAPI and the
 
 ## Host development
 
-For host processes use Python 3.12 with `uv sync --locked` in server and Node 24 with `pnpm install --frozen-lockfile` in client. Start just the stores with `docker compose --env-file server/.env -f infra/docker-compose.yml up -d pgsql redis`. Use host overrides for Docker DNS names, for example `DB_HOST=127.0.0.1 REDIS_HOST=127.0.0.1 make server-dev` with default local ports. Run `make client-dev` separately.
+For host processes use Python 3.12 with `uv sync --locked --extra archive` in server and Node 24 with `pnpm install --frozen-lockfile` in client. Start just the stores with `docker compose --env-file server/.env -f infra/docker-compose.yml up -d pgsql redis`. Use host overrides for Docker DNS names, for example `DB_HOST=127.0.0.1 REDIS_HOST=127.0.0.1 make server-dev` with default local ports. Run `make client-dev` separately.
 
-Run `make test-server`, `make test-client` and `make types` from the root. See the [deployment runbook](DEPLOYMENT-RUNBOOK.md) for integration tests.
+Running the host API and Vite alone leaves background processing stopped. For end-to-end ingestion use the full Compose stack. Stop conflicting host servers before starting it.
+
+## Verification
+
+Run commands from the repository root after installing host dependencies.
+
+| Change | Check |
+| --- | --- |
+| Backend logic | `make test-server` and `(cd server && .venv/bin/ruff check)` |
+| Frontend logic | `make test-client` and `(cd client && pnpm lint && pnpm build)` |
+| Console navigation and workflows | Follow the [Chromium setup](../client/README.md#release-checks), then run `(cd client && pnpm test:browser)` |
+| API contract | Follow the [schema export workflow](API-CONTRACT.md#update-generated-files) |
+| Workers, migrations and restore | Run the [disposable integration suite](DEPLOYMENT-RUNBOOK.md#verify-a-release-locally) |
+| Throughput and crash recovery | Pick a [benchmark scenario](TELEMETRY-BENCHMARK.md) |
+
+The archive extra includes the dependencies for the optional Parquet and S3 adapter tests. The browser suite uses mocked API responses. Use the integration suite to exercise real PostgreSQL and Redis.

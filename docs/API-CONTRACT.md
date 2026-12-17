@@ -1,55 +1,32 @@
-# API Contract & Type Synchronization
+# API contract
 
-This document establishes the specifications for backend-to-frontend communication, OpenAPI schema generation, and automated TypeScript type synchronization for the **AD. Sentry** platform.
+The local API listens on `http://localhost:3001`. Use [Swagger UI](http://localhost:3001/docs) for interactive requests or inspect the [checked-in OpenAPI schema](../client/openapi.json). The [route registration](../server/main.py) connects handlers to their authentication dependencies.
 
----
+## Choose the right credential
 
-## 1. Core Principle: Single Source of Truth
+| Request | Access |
+| --- | --- |
+| `GET /healthz`, `GET /readyz` | Public probes |
+| `POST /api/v1/events`, `POST /api/v1/events/batch` | Producer key in `X-API-Key` assigned to every submitted service |
+| `GET /api/v1/events`, `GET /api/v1/issues`, `GET /api/v1/incidents` | Verified user with `Authorization: Bearer <access_token>` |
+| `GET /api/v1/pipeline` | Admin or owner session |
 
-To maintain strict type safety across the stack without the overhead of a separate monorepo workspace package, the backend's runtime **OpenAPI schema** serves as the single source of truth for all API contracts.
+Sign in with `POST /api/v1/auth/login`. The application creates producer keys in Settings. Keep both credentials out of frontend builds, commits and shared logs.
 
-- The **FastAPI backend** automatically generates the JSON schema at `/openapi.json`.
-- The **React client** consumes these generated types to guarantee compile-time safety for all request payloads and response bodies.
+The [REST Client examples](examples/telemetry.http) use process environment variables for the workspace ID, service ID, ingestion key and optional session token. Use a local test service because sending the example records a real failure. For curl, payload fields and retry behavior, see the [producer guide](TELEMETRY-PIPELINE.md#producer-and-administrator-access) and [delivery contract](TELEMETRY-PIPELINE.md#delivery-contract).
 
----
+## Update generated files
 
-## 2. Backend OpenAPI Configuration
+After changing a route or request or response model, install the [development dependencies](DEVELOPMENT.md#host-development) and run from the repository root.
 
-FastAPI natively generates OpenAPI 3.0 documentation. To ensure predictable type generation for the client, all endpoints must adhere to strict typing rules:
-
-- **Pydantic Schemas:** Every request body and response must use explicit Pydantic models defined in `server/modules/<domain>/schemas.py`. Never return raw dictionaries or primitive types from routers.
-- **Explicit Status Codes:** All routing decorators must declare explicit status codes (e.g., `@router.post("/items", status_code=status.HTTP_201_CREATED)`).
-- **Standardized Errors:** Error responses must adhere to the global error envelope defined in the core architecture.
-
----
-
-## 3. Client-Side Type Synchronization Workflow
-
-To bridge the backend schemas with the TypeScript client, AD. Sentry utilizes an automated generation pipeline.
-
-### Step 1: Exporting the Schema
-
-When the backend server is running, the OpenAPI JSON schema can be exported directly:
-
-```bash
-curl http://localhost:8000/openapi.json > client/src/api/openapi.json
+```sh
+make types
+git diff -- client/openapi.json client/src/schema.d.ts
+(cd client && pnpm build)
 ```
 
-### Step 2: Generating TypeScript Definitions
+1. `make export-openapi` imports the app and calls `app.openapi()` through the [export script](../server/scripts/export_openapi.py). It reads the server configuration and needs no running API.
+2. `make generate-types` runs openapi-typescript against the exported schema and writes [schema.d.ts](../client/src/schema.d.ts).
+3. Review both generated files alongside [HTTP handling](../client/src/lib/http.ts) and [client operations](../client/src/lib/api.ts). Handwritten client types may need separate updates.
 
-Using a schema-to-types code generator (such as `openapi-typescript`), the raw JSON schema is compiled into clean TypeScript interfaces:
-
-```bash
-pnpm --filter client generate-api
-```
-
-This command outputs the types directly into `client/src/api/api.ts`.
-
----
-
-## 4. API Client Integration Pattern
-
-The frontend interacts with the backend through a centralized, typed HTTP client wrapper located at `client/src/api/client.ts`.
-
-- **Base Configuration:** Configures base URLs, interceptors for injecting JWT authorization headers, and global error handling for expired sessions or network failures.
-- **Typed Requests:** Consumes the generated definitions from `client/src/api/api.ts` to ensure request parameters and response hooks are fully typed.
+Commit changed artifacts with the API change. The legacy `GET /v1/events/trends` alias is intentionally excluded from the schema. Use `GET /api/v1/events/trends` for new callers.

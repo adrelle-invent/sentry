@@ -4,7 +4,7 @@ The public site, sign-in flow and authenticated console use the same React appli
 
 ## Local development
 
-Use Node 22.12 or newer and pnpm. Run these commands from the client directory.
+Use Node 24 and the pnpm version pinned in [package.json](package.json). Run these commands from the client directory.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -15,7 +15,7 @@ For a standalone dev server, copy `.env.example` to `.env` and point `VITE_API_B
 
 ## Account access
 
-Administrators create accounts. Use `/verify-email` with the link from the API log. Sign in again to generate a fresh link if it expires.
+Administrators create accounts. Confirm the verification link from the API log. Use the resend action on `/verify-email` if it expires.
 
 Use `/forgot-password` to request a 30-minute reset link. With `APP_ENV=local`, find the `password_reset` entry in the API log. Staging and production use SMTP. Configure `FRONTEND_URL` on the API to point to this site. Keep logs private because links grant access.
 
@@ -25,7 +25,7 @@ Members can edit their names and password in Settings. Administrators select My 
 
 ```sh
 pnpm lint
-pnpm test run
+pnpm test --run
 pnpm exec playwright install chromium
 pnpm test:browser
 pnpm build

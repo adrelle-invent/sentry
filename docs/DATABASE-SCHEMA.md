@@ -1,58 +1,31 @@
-# Database Schema & Migration Standards
+# PostgreSQL data model
 
-This document outlines the architectural standards for data modeling using asynchronous SQLAlchemy, database migrations via Alembic, and indexing strategies for the **AD. Sentry** platform.
+The application uses PostgreSQL with pgvector. [Alembic revisions](../server/alembic/versions) define the deployed schema, including triggers and history tables. The ORM alone does not describe every database object.
 
----
+## Where data lives
 
-## 1. Asynchronous SQLAlchemy Models & Conventions
+| Purpose | Tables | Behavior |
+| --- | --- | --- |
+| Workspace access | `workspaces`, `users`, `user_accounts` | Users belong to a workspace. Session versions allow account changes to invalidate outstanding tokens. |
+| Service configuration | `services`, `access_keys`, `access_key_services` | A key grants access to selected services. Deactivation preserves existing telemetry. |
+| Ingestion | `events`, `service_metrics` | Workspace-scoped idempotency keys protect retries. Triggers maintain UTC minute counters in the event transaction. |
+| Error investigation | `issues`, `issue_activity` | Service fingerprints group repeated failures. Activity records preserve resolution history. |
+| SLO monitoring | `incidents`, `slo_evaluations` | One unresolved incident per workspace, service and objective. The evaluation cursor belongs to the workspace. |
+| Delivery | `outbox_events` | Persisted jobs track attempts and delivery state. Published history expires only when configured. |
+| Optional history | `metrics_hour`, `metrics_day`, `issue_history`, `event_archives`, `expired_event_keys` | Compaction, archival and replay protection preserve reporting after raw data expires. |
 
-To support high-throughput, non-blocking operations in FastAPI, all database interactions utilize SQLAlchemy's `AsyncSession` and asynchronous engine configuration (`server/core/database.py`).
+See [telemetry models](../server/modules/telemetry/models), [tenancy](../server/modules/tenancy/models.py) and [users](../server/modules/users/models.py).
 
-### Model Anatomy & Standards
+## Query and migration notes
 
-- **Location:** Database models live strictly inside their respective vertical domain modules (`server/modules/<domain>/models.py`).
-- **Base Class:** All models inherit from a shared declarative base that includes standard audit columns.
-- **Primary Keys:** Standardize on UUIDv4 or auto-incrementing BigInts depending on domain distribution needs (defaulting to UUIDv4 for distributed entity safety).
-- **Audit Mixin:** Every table should include immutable creation timestamps and update tracking:
+- Filter by workspace when querying application data. Sum all counter slots before calculating percentages. Use eligible requests as the denominator for service objectives. [Minute counters](TELEMETRY-PIPELINE.md#concurrent-minute-counters) explains the write distribution.
+- For long windows, include compacted data. Raw events can expire when the [history worker](TELEMETRY-PIPELINE.md#history-and-verified-expiry) is enabled.
+- Local PostgreSQL enables vector on first initialization through [init.sql](../infra/postgres/init.sql). Check existing or hosted databases for the extension before migrating.
 
-```python
-created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
-```
+## Change the schema
 
----
-
-## 2. Alembic Migration Standards
-
-Database schema evolutions are strictly managed through Alembic migrations located in `server/alembic/`. Direct schema modifications against production or staging databases are prohibited.
-
-### Migration Workflow Rules
-
-1. **Autogenerate with Review:** When modifying models in `models.py`, generate the migration script using:
-
-```bash
-alembic revision --autogenerate -m "describe_change_here"
-```
-
-2. **Mandatory Inspection:** Always review the generated Alembic script before committing. Ensure data-loss operations (like dropping columns or tables) are handled safely with explicit down-grades or multi-step migrations.
-3. **Linear History:** Maintain a single head revision branch. Never merge divergent migration histories in production.
-4. **Execution:** Migrations are executed as part of the deployment pipeline or startup script via:
-
-```bash
-alembic upgrade head
-```
-
----
-
-## 3. Indexing Strategies & Performance Tuning
-
-To maintain low-latency query performance as data scales, follow these indexing principles:
-
-- **Foreign Keys:** Every foreign key column must have a corresponding index to optimize JOIN operations and cascading deletes.
-- **Frequent Lookups:** Columns frequently used in `WHERE`, `ORDER BY`, or `JOIN` clauses (such as `email`, `status`, or external reference IDs) must be explicitly indexed.
-- **Composite Indexes:** When querying multiple columns together frequently, define composite indexes matching the query predicate order.
-- **JSONB Indexing:** For columns storing semi-structured metadata as PostgreSQL `JSONB`, apply GIN (Generalized Inverted Index) indexes to support high-performance containment and key-value queries:
-
-```python
-Index("ix_module_metadata_gin", TableName.metadata_column, postgresql_using="gin")
-```
+1. Confirm the application database in `server/.env`. Back up any data you need to keep.
+2. From the root, run `make migration-create msg="describe the change"` with a host Python environment. The host must be able to reach the database. For the local container use `DB_HOST=127.0.0.1` and the published port as command overrides.
+3. Review both directions of the generated revision. Check manual SQL, constraints, triggers, indexes, populated data and lock duration.
+4. Run `make migrate` to upgrade the configured database from a one-off API container. Use `make migrate-rollback` only after reviewing the downgrade and possible data loss.
+5. Run the [isolated database checks](DEPLOYMENT-RUNBOOK.md#verify-a-release-locally). They exercise selected populated downgrades and upgrades, then restore a dump into a separate database.

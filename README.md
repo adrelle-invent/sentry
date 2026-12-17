@@ -1,70 +1,48 @@
-# 👁️ AD. Sentry — Infrastructure & System Observability
+# AD. Sentry
 
-AD. Sentry ingests structured logs in batches, groups errors into issues and tracks request success, latency and error trends by service.
+AD. Sentry tracks request success and latency against service-level objectives (SLOs). Applications send HTTP request completions and logs to FastAPI. The console shows which services are consuming their error budgets, when incidents opened and which errors recur.
 
-- [Project scope, reliability architecture and implementation roadmap](docs/RELIABILITY-ROADMAP.md)
-- [Send events and interpret service objectives](docs/TELEMETRY-PIPELINE.md)
-- [Reproduce the local k6 load tests](docs/TELEMETRY-BENCHMARK.md)
+This is a learning project focused on throughput, failure recovery and application-level observability. The default 30-day objectives are **99.9% request success** and **95% of eligible requests within 500 ms**. Send successful requests as well as failures. With no eligible traffic, the service state is unknown.
 
----
+## Quickstart
 
-## 📁 Repository Structure
+Install Docker with Compose v2.24 or newer and Make. Run these commands at the repository root.
 
-```text
-repo/
-├── .agents/                        # AI agent configurations and context
-├── docs/                           # System architecture, runbooks, and API specs
-├── client/                         # React + Vite frontend application
-│   ├── src/
-│   │   ├── api/                    # API client and generated TypeScript types
-│   │   ├── components/             # Global shared UI atoms
-│   │   ├── modules/                # Domain-specific frontend slices (e.g., auth/)
-│   │   └── router.tsx              # Application routing
-│   └── package.json
-├── server/                         # FastAPI backend service
-│   ├── alembic/                    # Database migrations
-│   ├── core/                       # Global configuration, database, and security
-│   ├── modules/                    # Vertical domain slices (router, services, models, schemas)
-│   └── pyproject.toml
-├── infra/                          # Docker Compose, PostgreSQL setup, integration checks and k6
-├── Makefile                        # Unified command runner
-└── README.md
-
-```
-
----
-
-## 🚀 Quickstart Guide
-
-The root `Makefile` orchestrates your local development workflow across Docker Compose, migrations, dependencies, and servers.
-
-Install Docker with Compose v2.24 or newer and Make. On a fresh checkout run
-
-```bash
+```sh
 cp -n server/.env.example server/.env
 cp -n client/.env.example client/.env
-# Set APP_KEY to a unique URL-safe secret of at least 32 characters.
+```
+
+Replace the example `APP_KEY` in `server/.env` with a unique URL-safe secret of at least 32 characters. You can generate one with `openssl rand -hex 32`.
+
+```sh
 make up
 make ps
 ```
 
-Open http://localhost:3000. For a new local database, wait for pgsql to become healthy, confirm `DB_HOST=pgsql`, then run `make migrate` and `make migrate-seed` to create the schema and owner. Workers can log missing tables until migrations finish.
+**Check your database target before migrating.** PostgreSQL with pgvector starts locally even when the application connects to Supabase. The API, workers and migration commands use the application’s `DB_*` settings. Startup leaves the schema alone.
 
-PostgreSQL runs even when you use Supabase. Keep your existing `DB_*` settings for Supabase. Startup never migrates or seeds either database. **Migration and seed commands target the configured application database.** See the [development guide](docs/DEVELOPMENT.md) before switching targets.
+For a new local database, confirm `DB_HOST=pgsql` and wait for the pgsql container to become healthy. Workers may report missing tables until the migration finishes.
 
----
+```sh
+make migrate
+make migrate-seed
+```
 
-## 📚 Documentation Directory
+1. Enter the initial workspace and owner details at the prompts.
+2. Open [the console](http://localhost:3000/login) and sign in. Run `make logs` and find your `email_verification` link in the API output. Open it and confirm your email. Keep the log private.
+3. In Settings, add a service and create an access key assigned to it. Send a [request completion](docs/TELEMETRY-PIPELINE.md#structured-request-events) to start collecting SLO data.
 
-Comprehensive technical blueprints and operational runbooks are maintained in the `docs/` folder:
+Check [API readiness](http://localhost:3001/readyz) or browse [interactive API docs](http://localhost:3001/docs). Use `make down` to stop the stack and keep its named volumes.
 
-- [Architecture Overview](docs/ARCHITECTURE.md) — System topology, domain-driven structure, and execution lifecycles.
-- [Development Guide](docs/DEVELOPMENT.md) — Local environment setup, toolchain requirements, and debugging guidelines.
-- [API Contract & Types](docs/API-CONTRACT.md) — OpenAPI generation and frontend-to-backend type synchronization workflow.
-- [Database Schema](docs/DATABASE-SCHEMA.md) — Asynchronous SQLAlchemy models, Alembic standards, and indexing strategies.
-- [Reliability & Logging](docs/RELIABILITY-AND-LOGGING.md) — Structlog configuration, correlation ID tracing, and global error handling.
-- [Deployment Runbook](docs/DEPLOYMENT-RUNBOOK.md) — Container builds, CI checks and release requirements.
+## Find your way around
 
-<!--
-Designed and implemented a high-throughput telemetry platform that processed 2 million structured events in load testing, sustaining approximately 4,800 events per second with asynchronous error grouping, service-level objective calculations, and operational reporting.
- -->
+| Task | Start here |
+| --- | --- |
+| Run locally, switch databases or run tests | [Development guide](docs/DEVELOPMENT.md) |
+| Understand ingestion and failure recovery | [Architecture](docs/ARCHITECTURE.md) |
+| Send telemetry and interpret incidents | [Pipeline guide](docs/TELEMETRY-PIPELINE.md) |
+| Measure ingestion and recovery | [Benchmarks](docs/TELEMETRY-BENCHMARK.md) |
+| Explore the scope and future experiments | [Roadmap](docs/RELIABILITY-ROADMAP.md) |
+
+See the [documentation index](docs/README.md) for the API, database, diagnostics and deployment guides. Run `make help` for the command list.

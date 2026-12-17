@@ -2,6 +2,8 @@
 
 ## Producer and administrator access
 
+Set `SENTRY_URL` to the API origin (locally `http://localhost:3001`) and `SENTRY_INGEST_KEY` to a producer key in your shell. Save the [example completion](#structured-request-events) as `event.json` with your own IDs and a current timestamp. Alternatively, use the [REST Client examples](examples/telemetry.http).
+
 Both event POST routes require an `X-API-Key` header. Sign in at `/login`, open Settings and create a key assigned to the services that will send events. Save the secret when shown. Each service must be active and belong to the key's workspace. An empty assignment grants no access. Send the following request with a body like the example below.
 
 ```sh
@@ -120,6 +122,7 @@ Send a single event to `POST /api/v1/events` or up to 100 events in an `events` 
 | 202 | Redis accepted the write. Persistence and issue grouping run asynchronously. |
 | 401 | Supply a valid, active, unexpired key. |
 | 403 | Check workspace, service assignment and active status for every event. |
+| 413 | Reduce the payload size. Split a large batch and keep the event keys. |
 | 422 | Correct the payload. The API validates the entire batch before enqueueing. |
 | 429 | Back off. The default limit is 200 requests per second per source IP, shared between single and batch requests. |
 | 503 or timeout | Retry with bounded exponential backoff and jitter using the original keys. A lost response can follow a successful enqueue. |
@@ -254,7 +257,7 @@ GROUP BY workspace_id, service_id, fingerprint
 HAVING count(*) > 1;
 ```
 
-Schedule a migration window for index creation. Pause old issue workers, run `alembic upgrade head` from the server environment, and deploy the API, consumer, issue worker and outbox worker together. Check pending stream entries before changing Redis configuration. Avoid recreating a Redis instance with undrained data. Check outbox status and oldest unpublished age after deployment.
+Schedule a migration window for index creation. Pause old issue workers, run `alembic upgrade head` from the server environment, and deploy the API, consumer, issue worker, incident worker and outbox worker together. Check pending stream entries before changing Redis configuration. Avoid recreating a Redis instance with undrained data. Check outbox status and oldest unpublished age after deployment.
 
 ```sql
 SELECT event_type, status, count(*), min(created_at)
