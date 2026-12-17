@@ -83,7 +83,7 @@ Apply `alembic upgrade head` from the server environment before starting the upd
 - Resolve after five consecutive minute checks below both trigger rules. Missing traffic, inactive services, skipped minutes and renewed breaches interrupt recovery. A subsequent breach creates a new incident.
 - Commit the workspace cursor and transitions together. Duplicate or older checks are ignored. After downtime the worker evaluates the latest window and skips missed checks. Late counters contribute to future windows without retroactively rewriting timelines.
 
-Use the Incidents page or `GET /api/v1/incidents?status=active`. Select `status=resolved` for history. Filter by `service_id` and advance `offset` by 50 while `has_more` is true. Each transition records burn rates and the five-minute eligible count. Issue resolution remains independent. Incident notifications are deferred to the delivery phase.
+Use the Incidents page or `GET /api/v1/incidents?status=active`. Select `status=resolved` for history. Filter by `service_id` and advance `offset` by 50 while `has_more` is true. Each transition records burn rates and the five-minute eligible count. Issue resolution remains independent.
 
 Run `bash infra/test-workers.sh` for the isolated migration and concurrent incident replay.
 
@@ -126,13 +126,29 @@ Run `bash infra/test-workers.sh` to exercise authorization, concurrent resolutio
 
 ## Notification and analysis delivery
 
+### Personal alerts
+
+Apply `alembic upgrade head` before updating the API, issue auditor, incident worker and outbox worker. Sign in to Alerts to view the latest 50 personal notifications and change preferences. The API uses the current active account and dashboard workspace for both `GET /api/v1/notifications` and `PUT /api/v1/notifications/preferences`. The PUT replaces the preferences document. Omitted event types revert to defaults.
+
+| Event | Trigger | In-app default | Email default |
+| --- | --- | --- | --- |
+| Degradation | Incident opens or escalates | On | On |
+| Recovery | Incident resolves | On | Off |
+| Regression | Resolved issue automatically reopens | On | Off |
+
+Each transition writes one intent in the same transaction. The outbox worker selects active users in the workspace who existed when the intent was created. It applies preferences at processing time and inserts one row per transition, recipient and enabled channel. Unique delivery keys make retries safe for the inbox. Published in-app rows are the inbox history, so purging those rows also removes notifications.
+
+Email is optional. Set `SMTP_HOST`, `SMTP_PORT` (default 587) and `SMTP_FROM` (bare sender address) in the API and outbox worker environment. Set `SMTP_USERNAME` and `SMTP_PASSWORD` if required by the relay. Restart both processes. The worker requires STARTTLS with certificate validation. When SMTP is unconfigured, new transitions skip email without backfill. Before sending, the worker rechecks workspace, active status and preferences and uses the current account address. Confirm account addresses before enabling SMTP. A suppressed job completes without sending. Each retry uses a stable Message-ID, but SMTP can still deliver duplicates after a crash.
+
+### Shared issue alerts and analysis
+
 Regressions, new fatal issues and the first crossing of ten occurrences enqueue an alert in the same database transaction as issue changes. Overlapping triggers for the same issue in one batch produce one alert. The outbox worker claims jobs with a 90-second lease, then performs I/O outside the database transaction. Delivery failures retry after 5, 10, 20 and 40 seconds. Monitor failed jobs after the fifth attempt. A crash after provider acceptance and before the publish update can cause a duplicate. Published means channel acceptance, including the default log channel. The Twilio adapter requires provider credentials, a sending number and a destination.
 
 AI analysis is disabled by default. Set `ISSUE_AI_MODEL`, `ISSUE_AI_API_KEY` and optionally `ISSUE_AI_BASE_URL` in the worker environment to opt in. The default adapter uses OpenAI-compatible chat completions and JSON output. Other providers can implement `IssueAnalyzer`. Only the issue title, endpoint without query string, method, severity and occurrence count enter the prompt. Titles and paths may contain sensitive data. Redact these upstream before enabling external inference. Analysis runs on new issues and first threshold crossings. No automatic historical backfill runs. AI output cannot change counts, priority, alert decisions or the error-free metric.
 
 ## Verification and rollout
 
-Run `bash infra/test-workers.sh` from the repository root with Docker and a built API image. Set `API_IMAGE` if the image name differs from `infra-api`. The test creates loopback-only PostgreSQL and Redis containers, migrates up, down and up, then runs the pipeline with simulated notification and AI providers.
+Run `bash infra/test-workers.sh` from the repository root with Docker and a built API image. Set `API_IMAGE` if the image name differs from `infra-api`. The test creates loopback-only PostgreSQL and Redis containers, migrates up, down and up, then runs the pipeline with simulated notification and AI providers. The delivery replay uses a mocked SMTP transport and simulates a lost worker by expiring its claim. It also checks user preferences, cross-workspace access and duplicate delivery keys.
 
 Before deployment, check existing data for duplicate groups. The migration fails safely if any are present. Review duplicates before merging data.
 
