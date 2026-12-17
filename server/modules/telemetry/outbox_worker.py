@@ -12,6 +12,7 @@ from modules.telemetry.models.issue import Issue
 from modules.telemetry.models.outbox import OutboxEvent, OutboxStatus
 from modules.telemetry.services.alert_service import AlertPayload, AlertService
 from modules.telemetry.services.analysis import ChatAnalyzer, IssueAnalyzer
+from modules.telemetry.services.notifications import email, fanout
 
 logger = get_logger(__name__)
 MAX_ATTEMPTS = 5
@@ -50,6 +51,10 @@ async def deliver(
     if job.workspace_id is None:
         raise ValueError("Missing workspace")
     payload = job.payload
+    if job.event_type == "notification.transition":
+        return await fanout(factory, job)
+    if job.event_type == "notification.email":
+        return await email(factory, job)
     if job.event_type == "issue.alert":
         alert = AlertPayload(
             **{
@@ -155,6 +160,9 @@ async def main():
     try:
         async with asyncio.TaskGroup() as group:
             group.create_task(run("issue.alert"))
+            group.create_task(run("notification.transition"))
+            if settings.SMTP_HOST and settings.SMTP_FROM:
+                group.create_task(run("notification.email"))
             if settings.ISSUE_AI_MODEL:
                 key = settings.ISSUE_AI_API_KEY
                 analyzer = ChatAnalyzer(

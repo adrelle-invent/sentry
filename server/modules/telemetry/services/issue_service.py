@@ -14,6 +14,7 @@ from modules.telemetry.models.event import Event
 from modules.telemetry.models.issue import Issue
 from modules.telemetry.models.outbox import OutboxEvent
 from modules.telemetry.models.service import Service
+from modules.telemetry.services.notifications import enqueue
 from modules.telemetry.services.regression import reopen_regressions
 
 logger = get_logger(__name__)
@@ -203,6 +204,13 @@ class IssueService:
         regressions = await reopen_regressions(db, candidates)
         for issue, _, _ in candidates:
             if issue.id in regressions:
+                enqueue(
+                    db,
+                    issue.workspace_id,
+                    f"issue:{issue.id}:{issue.version}",
+                    "regression",
+                    f"Issue #{issue.issue_number} reopened after five occurrences in ten minutes.",
+                )
                 alerts[issue.id] = issue
         # A regression and a lifetime threshold in one batch share an alert.
         for issue in alerts.values():

@@ -1,0 +1,136 @@
+"""Fan out small transition summaries without copying raw telemetry."""
+
+import asyncio
+import smtplib
+import ssl
+from datetime import UTC, datetime
+from email.message import EmailMessage
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, StrictBool
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+
+from core.config import settings
+from modules.telemetry.models.outbox import OutboxEvent, OutboxStatus
+from modules.users.models import User
+
+
+class Channels(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    in_app: StrictBool = True
+    email: StrictBool = False
+
+
+class Preferences(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    degradation: Channels = Channels(email=True)
+    recovery: Channels = Channels()
+    regression: Channels = Channels()
+
+
+def configured():
+    return bool(settings.SMTP_HOST and settings.SMTP_FROM)
+
+
+def enqueue(db, workspace_id: UUID, transition: str, kind: str, message: str):
+    db.add(
+        OutboxEvent(
+            workspace_id=workspace_id,
+            event_type="notification.transition",
+            delivery_key=transition,
+            payload={"kind": kind, "message": message},
+        )
+    )
+
+
+async def fanout(factory, job):
+    async with factory.begin() as db:
+        users = await db.execute(
+            select(User.id, User.notification_preferences).where(
+                User.workspace_id == job.workspace_id,
+                User.is_active.is_(True),
+                User.created_at <= job.created_at,
+            )
+        )
+        rows = []
+        for uid, preferences in users:
+            channels = Preferences.model_validate(
+                preferences or {}
+            ).model_dump()[job.payload["kind"]]
+            for channel, enabled in channels.items():
+                if not enabled or (channel == "email" and not configured()):
+                    continue
+                inbox = channel == "in_app"
+                rows.append(
+                    dict(
+                        workspace_id=job.workspace_id,
+                        recipient_id=uid,
+                        event_type=f"notification.{channel}",
+                        delivery_key=f"{job.delivery_key}:{uid}:{channel}",
+                        payload=job.payload,
+                        created_at=job.created_at,
+                        status=OutboxStatus.published
+                        if inbox
+                        else OutboxStatus.pending,
+                        published_at=datetime.now(UTC) if inbox else None,
+                    )
+                )
+                if len(rows) >= 500:
+                    await save(db, rows)
+                    rows.clear()
+        if rows:
+            await save(db, rows)
+
+
+async def save(db, rows):
+    await db.execute(
+        insert(OutboxEvent)
+        .values(rows)
+        .on_conflict_do_nothing(index_elements=["delivery_key"])
+    )
+
+
+def send_email(address, job):
+    if not configured():
+        raise RuntimeError("SMTP unavailable")
+    message = EmailMessage()
+    message["From"] = settings.SMTP_FROM
+    message["To"] = address
+    message["Subject"] = f"Reliability alert · {job.payload['kind']}"
+    message["Message-ID"] = (
+        f"<{job.id}@{settings.SMTP_FROM.rsplit('@', 1)[-1]}>"
+    )
+    message.set_content(job.payload["message"])
+    with smtplib.SMTP(
+        settings.SMTP_HOST, settings.SMTP_PORT, timeout=10
+    ) as smtp:
+        smtp.starttls(context=ssl.create_default_context())
+        if settings.SMTP_USERNAME:
+            smtp.login(
+                settings.SMTP_USERNAME,
+                settings.SMTP_PASSWORD.get_secret_value()
+                if settings.SMTP_PASSWORD
+                else "",
+            )
+        smtp.send_message(message)
+
+
+async def email(factory, job):
+    async with factory() as db:
+        user = await db.scalar(
+            select(User).where(
+                User.id == job.recipient_id,
+                User.workspace_id == job.workspace_id,
+                User.is_active.is_(True),
+            )
+        )
+        if not user:
+            return
+        preferences = Preferences.model_validate(
+            user.notification_preferences or {}
+        )
+        if not preferences.model_dump()[job.payload["kind"]]["email"]:
+            return
+        address = user.email
+    await asyncio.to_thread(send_email, address, job)

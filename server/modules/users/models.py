@@ -10,6 +10,7 @@ from sqlalchemy import (
     String,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from common.base_model import Base, TenancyMixin, TimestampMixin, UUIDMixin
@@ -20,6 +21,7 @@ from modules.users.enums import UserRole
 class User(Base, UUIDMixin, TenancyMixin, TimestampMixin):
     __tablename__ = "users"
 
+    notification_preferences: Mapped[dict | None] = mapped_column(JSONB)
     email: Mapped[str] = mapped_column(
         String(255), unique=True, nullable=False, index=True
     )

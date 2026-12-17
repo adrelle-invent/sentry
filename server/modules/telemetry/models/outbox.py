@@ -29,6 +29,10 @@ class OutboxEvent(Base, UUIDMixin):
     workspace_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("workspaces.id", ondelete="SET NULL")
     )
+    recipient_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE")
+    )
+    delivery_key: Mapped[str | None] = mapped_column(String(160), unique=True)
     event_type: Mapped[str] = mapped_column(String(100))
     payload: Mapped[dict] = mapped_column(JSONB)
     status: Mapped[OutboxStatus] = mapped_column(

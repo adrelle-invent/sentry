@@ -2,7 +2,7 @@
 
 from collections import Counter
 from datetime import datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -17,6 +17,7 @@ from modules.telemetry.services.metrics import (
     burn_signal,
     targets,
 )
+from modules.telemetry.services.notifications import enqueue
 
 MINUTE = timedelta(minutes=1)
 MIN_REQUESTS = 100
@@ -51,6 +52,7 @@ def transition(
         if state not in ("warning", "critical"):
             return None
         active = Incident(
+            id=uuid4(),
             workspace_id=service.workspace_id,
             service_id=service.id,
             objective=objective,
@@ -161,3 +163,11 @@ async def evaluate(db: AsyncSession, workspace_id: UUID, end: datetime):
             )
             if changed:
                 db.add(changed)
+                action = changed.timeline[-1]["action"]
+                enqueue(
+                    db,
+                    workspace_id,
+                    f"incident:{changed.id}:{action}",
+                    "recovery" if action == "resolved" else "degradation",
+                    f"{service.name} ({service.environment.value}) · {objective} incident {action} · {changed.severity} · target {changed.target}%",
+                )
