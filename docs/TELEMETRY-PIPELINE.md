@@ -17,7 +17,7 @@ The API reads the active key, expiration and service assignments from PostgreSQL
 
 Apply `alembic upgrade head` before deploying the API and workers. Migration `396e92d05cf4` adds an account session version. Existing sessions must sign in again. The migration preserves existing verification timestamps. Set `FRONTEND_URL` to the browser-facing origin, defaulting to `http://localhost:3000`.
 
-Console accounts are administrator-created. Public signup is disabled. Password recovery uses a signed 30-minute link delivered through the local API log or SMTP outside local development. Password changes invalidate sessions and pending reset links. In live mode, the dashboard checks `GET /api/v1/auth/me` before rendering. Dashboard data, PDF exports, heartbeat streaming and the legacy trends alias require an active, verified workspace account. Only the two event submission endpoints accept service API keys. The welcome, login, recovery and verification pages remain public. `VITE_APP_ENV=demo` uses sample data without granting API access.
+Console accounts are administrator-created. Public signup is disabled. Password recovery uses a signed 30-minute link delivered through the local API log or SMTP outside local development. Password changes invalidate sessions and pending reset links. The dashboard checks `GET /api/v1/auth/me` before rendering. Dashboard data, PDF exports, heartbeat streaming and the legacy trends alias require an active, verified workspace account. Only the two event submission endpoints accept service API keys. The welcome, login, recovery and verification pages remain public.
 
 | Role | Console permissions |
 | --- | --- |
@@ -37,7 +37,7 @@ Verification uses the API log in every environment, even when SMTP is configured
 
 `POST /api/v1/auth/login` issues a bearer token stored in session storage for the tab. Expiry returns the user to sign-in. Signing out clears the local token. Password, role and activation changes invalidate existing tokens at the next authenticated request. No refresh tokens are issued by this flow.
 
-For the local seed owner, run `make migrate-seed` after migrations. The script prompts for a password of at least 12 characters when creating the owner or replacing the old default hash. Noninteractive runs can supply `SEED_USER_PASSWORD` through the process environment. Sign in as `test@example.com`. Existing custom passwords are left alone.
+After migrations, run `make migrate-seed` to initialize the configured `DASHBOARD_WORKSPACE_SLUG`. Supply the workspace name and first owner details when prompted or set `SEED_WORKSPACE_NAME`, `SEED_USER_EMAIL`, `SEED_USER_FIRST`, `SEED_USER_LAST` and `SEED_USER_PASSWORD` (12–128 characters). Existing owners are left alone. Sign in to request email verification. Add services and issue access keys through Settings.
 
 Revision `89436ecd1439` now copies explicit true grants for services within the key's workspace before removing the old JSON column. A database that already applied the original revision will skip this step. Review existing assignments in Settings, restore known grants from backup or issue replacement keys. Do not downgrade to reconstruct lost grants.
 
