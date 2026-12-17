@@ -14,7 +14,11 @@ from core.database import async_session_factory as factory
 from core.security import create_access_token
 from main import app
 from modules.telemetry.models.outbox import OutboxEvent, OutboxStatus
-from modules.telemetry.outbox_worker import claim, dispatch_once
+from modules.telemetry.outbox_worker import (
+    claim,
+    dispatch_once,
+    prune_published,
+)
 from modules.telemetry.services.notifications import enqueue, fanout
 from modules.tenancy.models import Workspace
 from modules.users.models import User
@@ -157,6 +161,23 @@ async def main():
     async with factory() as db:
         row = await db.get(OutboxEvent, lost.id)
         assert row.attempts == 3 and row.status == OutboxStatus.published
+    cutoff = datetime.now(UTC) - timedelta(days=90)
+    async with factory.begin() as db:
+        old = await db.get(OutboxEvent, lost.id)
+        old.published_at = cutoff - timedelta(days=1)
+        failed = OutboxEvent(
+            workspace_id=owner.workspace_id,
+            event_type="issue.alert",
+            payload={},
+            status=OutboxStatus.failed,
+            created_at=old.published_at,
+        )
+        db.add(failed)
+    assert await prune_published(factory, cutoff) == 1
+    async with factory() as db:
+        assert await db.get(OutboxEvent, lost.id) is None
+        assert await db.get(OutboxEvent, failed.id) is not None
+        assert await db.get(OutboxEvent, job.id) is not None
     print(
         "PASS personal preferences, tenant isolation, duplicate fanout, lease recovery and SMTP retry"
     )

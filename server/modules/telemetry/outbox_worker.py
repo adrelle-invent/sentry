@@ -2,7 +2,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 import models  # noqa: F401
 from core.config import settings
@@ -157,9 +157,44 @@ async def run(kind, analyzer=None):
         await asyncio.sleep(2)
 
 
+async def prune_published(factory, cutoff):
+    # Only terminal, published rows are eligible. Never expire leases or failures.
+    async with factory.begin() as db:
+        batch = (
+            select(OutboxEvent.id)
+            .where(
+                OutboxEvent.status == OutboxStatus.published,
+                OutboxEvent.published_at < cutoff,
+            )
+            .order_by(OutboxEvent.published_at)
+            .limit(1000)
+            .with_for_update(skip_locked=True)
+        )
+        result = await db.execute(
+            delete(OutboxEvent)
+            .where(OutboxEvent.id.in_(batch))
+            .execution_options(synchronize_session=False)
+        )
+        return result.rowcount
+
+
+async def run_cleanup(days: int):
+    while True:
+        try:
+            count = await prune_published(
+                async_session_factory, datetime.now(UTC) - timedelta(days=days)
+            )
+        except Exception:
+            logger.exception("outbox_cleanup_failed")
+            count = 0
+        await asyncio.sleep(1 if count == 1000 else 3600)
+
+
 async def main():
     try:
         async with asyncio.TaskGroup() as group:
+            if settings.OUTBOX_RETENTION_DAYS:
+                group.create_task(run_cleanup(settings.OUTBOX_RETENTION_DAYS))
             group.create_task(run("issue.alert"))
             if space():
                 group.create_task(run_indexer(async_session_factory))

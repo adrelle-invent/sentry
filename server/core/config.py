@@ -55,6 +55,7 @@ class Settings(BaseSettings):
     ARCHIVE_BUCKET: str | None = None
     ARCHIVE_ENDPOINT: str | None = None
     ARCHIVE_DAYS: int = Field(default=90, ge=30, le=3650)
+    OUTBOX_RETENTION_DAYS: int | None = Field(default=None, ge=1)
 
     # Redis
     REDIS_HOST: str = "redis"
