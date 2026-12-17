@@ -1,7 +1,7 @@
 import Loading from "@/components/Loading";
 import { useEffect, useState, type ReactNode } from "react";
-import { Navigate, useLocation, matchPath } from "react-router-dom";
-import { api, isDemoMode, type SessionUser } from "@/lib/api";
+import { Navigate, useLocation } from "react-router-dom";
+import { api, type SessionUser } from "@/lib/api";
 import {
   SessionContext,
   UpdateSessionContext,
@@ -17,7 +17,7 @@ export default function ConsoleGate({ children }: { children: ReactNode }) {
   const token = sessionStorage.getItem("access_token");
 
   useEffect(() => {
-    if (!token || isDemoMode) return;
+    if (!token) return;
     let active = true;
     function expire() {
       if (token === sessionStorage.getItem("access_token"))
@@ -44,12 +44,6 @@ export default function ConsoleGate({ children }: { children: ReactNode }) {
     };
   }, [token]);
 
-  if (isDemoMode)
-    return matchPath(routes.settings.path, location.pathname) ? (
-      <Navigate to={routes.dashboard.path} replace />
-    ) : (
-      children
-    );
   if (!token || expired)
     return (
       <Navigate

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { CircleCheck, Mail, MailWarning } from "lucide-react";
 import PublicShell from "@/components/PublicShell";
-import { api, isDemoMode } from "@/lib/api";
+import { api } from "@/lib/api";
 import { ApiError } from "@/lib/http";
 import { routes } from "@/routes/manifest";
 
@@ -20,7 +20,7 @@ export default function VerifyEmail() {
     !token && state?.pendingVerification === true && !!resendToken;
   if (!token && !pending) {
     // The dashboard gate validates the session with /auth/me before rendering.
-    const hasSession = isDemoMode || sessionStorage.getItem("access_token");
+    const hasSession = sessionStorage.getItem("access_token");
     return (
       <Navigate
         replace
@@ -28,7 +28,7 @@ export default function VerifyEmail() {
       />
     );
   }
-  const canConfirm = !!token && !isDemoMode && !invalid && !verified;
+  const canConfirm = !!token && !invalid && !verified;
   const Icon = verified ? CircleCheck : invalid ? MailWarning : Mail;
 
   async function confirm() {
@@ -120,8 +120,6 @@ export default function VerifyEmail() {
                 This link is invalid, expired, or already used. Sign in to
                 continue or request a fresh link.
               </p>
-            ) : isDemoMode ? (
-              <p>Email verification is unavailable in demo mode.</p>
             ) : (
               <>
                 <p>
@@ -145,7 +143,7 @@ export default function VerifyEmail() {
             {invalid && resendToken && (
               <ResendVerification token={resendToken} />
             )}
-            {(verified || invalid || isDemoMode) && (
+            {(verified || invalid) && (
               <Link
                 className={`button w-full ${verified ? "button-primary" : "button-outline"}`}
                 to={routes.login.path}

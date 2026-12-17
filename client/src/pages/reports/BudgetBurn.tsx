@@ -1,5 +1,7 @@
 import type { BurnSignal, ServiceReport } from "@/lib/api";
 
+type BurnService = Pick<ServiceReport, "service_id" | "name" | "environment" | "burn">;
+
 const states = {
   critical: ["Critical", "badge-destructive"],
   warning: ["Warning", "badge-warning"],
@@ -14,7 +16,7 @@ function BurnRow({
 }: {
   name: string;
   signal: BurnSignal;
-  service?: ServiceReport;
+  service?: BurnService;
 }) {
   const [label, style] = states[signal.state];
   return (
@@ -39,7 +41,7 @@ function BurnRow({
   );
 }
 
-export default function BudgetBurn({ services }: { services: ServiceReport[] }) {
+export default function BudgetBurn({ services }: { services: BurnService[] }) {
   if (!services.some((s) => s.burn)) return null;
   return (
     <section className="card">

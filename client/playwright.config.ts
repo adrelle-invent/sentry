@@ -12,7 +12,7 @@ export default defineConfig({
   webServer: {
     command:
       "vite build --mode test --outDir dist-browser && vite preview --outDir dist-browser --host 127.0.0.1 --port 4173 --strictPort",
-    env: { VITE_API_BASE_URL: "/api/v1", VITE_APP_ENV: "test" },
+    env: { VITE_API_BASE_URL: "/api/v1" },
     url: "http://127.0.0.1:4173",
   },
 });

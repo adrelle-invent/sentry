@@ -1,6 +1,6 @@
 # AD. Sentry frontend
 
-The public site, sign-in flow and authenticated console use the same React application. The incident walkthrough on the landing page uses sample data. The console requires a verified workspace account in live mode.
+The public site, sign-in flow and authenticated console use the same React application. The public SLO calculator runs locally using the traffic volume you enter. The console requires a verified workspace account.
 
 ## Local development
 
@@ -11,7 +11,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-For a standalone dev server, copy `.env.example` to `.env` and point `VITE_API_BASE_URL` at the FastAPI service. For a same-origin reverse proxy, use `/api/v1`. Restart Vite after changing environment variables. Set `VITE_APP_ENV=demo` locally to explore sample data.
+For a standalone dev server, copy `.env.example` to `.env` and point `VITE_API_BASE_URL` at the FastAPI service. For a same-origin reverse proxy, use `/api/v1`. Restart Vite after changing environment variables.
 
 ## Account access
 

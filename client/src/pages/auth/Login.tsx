@@ -2,7 +2,7 @@ import { ApiError } from "@/lib/http";
 import PasswordInput from "@/components/PasswordInput";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { api, isDemoMode } from "@/lib/api";
+import { api } from "@/lib/api";
 import { routes } from "@/routes/manifest";
 import PublicShell from "@/components/PublicShell";
 
@@ -20,11 +20,9 @@ export default function Login() {
     setIsSubmitting(true);
     setError("");
     try {
-      if (!isDemoMode) {
-        const result = await api.login(email.trim(), password);
-        sessionStorage.removeItem("resend_token");
-        sessionStorage.setItem("access_token", result.access_token);
-      }
+      const result = await api.login(email.trim(), password);
+      sessionStorage.removeItem("resend_token");
+      sessionStorage.setItem("access_token", result.access_token);
       const destination = location.state?.from;
       navigate(
         typeof destination === "string" &&
@@ -79,9 +77,7 @@ export default function Login() {
                   Sign in to console
                 </h1>
                 <p className="card-description">
-                  {isDemoMode
-                    ? "Demo mode. Use sample credentials only."
-                    : "Use the account assigned to your workspace."}
+                  Use the account assigned to your workspace.
                 </p>
               </div>
 
@@ -108,15 +104,13 @@ export default function Login() {
                     <label htmlFor="login-password" className="form-label mb-0">
                       Password
                     </label>
-                    {!isDemoMode && (
-                      <Link
-                        to={routes.forgotPassword.path}
-                        state={{ from: location.state?.from }}
-                        className="text-sm text-primary hover:underline"
-                      >
-                        Forgot password?
-                      </Link>
-                    )}
+                    <Link
+                      to={routes.forgotPassword.path}
+                      state={{ from: location.state?.from }}
+                      className="text-sm text-primary hover:underline"
+                    >
+                      Forgot password?
+                    </Link>
                   </div>
                   <PasswordInput
                     id="login-password"

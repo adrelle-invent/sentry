@@ -4,7 +4,7 @@ import PageHeader from "@/components/PageHeader";
 import { Dialog } from "radix-ui";
 import { canManage, useSession } from "@/lib/session";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, isDemoMode } from "@/lib/api";
+import { api } from "@/lib/api";
 import type { Log } from "@/lib/api";
 import { Info, RefreshCw, Search, Trash2, X } from "lucide-react";
 
@@ -52,7 +52,7 @@ export default function LogsExplorer() {
     setLoading(true);
     setFailed(false);
     try {
-      const registered = isDemoMode ? [] : await api.getLogServices();
+      const registered = await api.getLogServices();
       const response = await api.getLogs(
         serviceFilter || undefined,
         levelFilter || undefined,
@@ -494,7 +494,7 @@ export default function LogsExplorer() {
                   >
                     Close
                   </button>
-                  {(isDemoMode || canManage(user)) && (
+                  {canManage(user) && (
                     <button
                       disabled={deleting}
                       onClick={() => handleDelete(selectedLog.id)}

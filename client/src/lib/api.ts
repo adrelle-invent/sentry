@@ -1,15 +1,4 @@
 import { fetchApi, http } from "./http";
-import {
-  getDummyLogs,
-  deleteDummyLog,
-  getDummyReliability,
-  getDummyAuditIssues,
-  exportDummyAuditPdf,
-  getDummyAlerts,
-  getDummyReports,
-} from "./dummyData";
-
-export const isDemoMode = import.meta.env.VITE_APP_ENV === "demo";
 
 export interface Log {
   id: string;
@@ -281,7 +270,6 @@ export const api = {
   savePreferences: (body: Preferences) =>
     fetchApi<Preferences>("/notifications/preferences", { method: "PUT", body }),
   getIncidents: async (status: "active" | "resolved", offset: number): Promise<IncidentPage> => {
-    if (isDemoMode) return { items: [], has_more: false, recovery_checks: 5 };
     return fetchApi<IncidentPage>("/incidents", { params: { status, offset } });
   },
   login: (email: string, password: string) =>
@@ -302,7 +290,6 @@ export const api = {
     registered?: LogService[],
     page = 1,
   ): Promise<PaginatedLogs> => {
-    if (isDemoMode) return getDummyLogs(service, level);
     const services = registered ?? (await api.getLogServices());
     const serviceId = services.find((item) => item.slug === service)?.id;
     if (service && !serviceId) throw new Error("Unknown service");
@@ -327,16 +314,13 @@ export const api = {
   },
 
   deleteLog: (id: string): Promise<{ status: string }> => {
-    if (isDemoMode) {
-      return deleteDummyLog(id);
-    }
     return fetchApi<{ status: string }>(`/events/${id}`, {
       method: "DELETE",
     });
   },
 
   getReliability: async (): Promise<Reliability | undefined> =>
-    isDemoMode ? getDummyReliability() : fetchApi<Reliability>("/events/reliability"),
+    fetchApi<Reliability>("/events/reliability"),
 
   annualReport: (year: number, serviceId: string) =>
     fetchApi<AnnualReport>("/events/reports/annual", {
@@ -362,9 +346,6 @@ export const api = {
     category?: string;
     endpoint?: string;
   }): Promise<AuditIssue[]> => {
-    if (isDemoMode) {
-      return getDummyAuditIssues(filters);
-    }
     const params = new URLSearchParams();
     if (filters) {
       if (filters.status) params.append("status", filters.status);
@@ -383,9 +364,6 @@ export const api = {
     filters?: Record<string, unknown>;
     issue_ids?: string[];
   }): Promise<Blob> => {
-    if (isDemoMode) {
-      return exportDummyAuditPdf();
-    }
     const response = await http.post<Blob>("/audit/export/pdf", payload, {
       responseType: "blob",
       headers: { Accept: "application/pdf" },
@@ -394,14 +372,10 @@ export const api = {
   },
 
   getAlerts: (): Promise<Alert[]> => {
-    if (isDemoMode) {
-      return getDummyAlerts();
-    }
     return fetchApi<Alert[]>("/events/alerts");
   },
 
   getReports: (period: ReportPeriod = "30d", serviceId?: string): Promise<Report> => {
-    if (isDemoMode) return getDummyReports(period, serviceId);
     return fetchApi<Report>("/events/reports", {
       params: { period, service_id: serviceId || undefined },
     });
@@ -411,9 +385,6 @@ export const api = {
     query: string,
     limit = 20,
   ): Promise<{ items: AuditIssue[]; query: string }> => {
-    if (isDemoMode) {
-      return Promise.resolve({ items: [], query });
-    }
     return fetchApi<{ items: AuditIssue[]; query: string }>("/issues/search", {
       method: "POST",
       body: JSON.stringify({ query, limit }),

@@ -22,7 +22,7 @@ const objectives = {
   latency_ms: 500,
   window_days: 30,
 };
-const service = {
+export const service = {
   id: "s",
   service_id: "s",
   slug: "checkout-api",

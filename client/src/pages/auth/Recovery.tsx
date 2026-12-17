@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import PublicShell from "@/components/PublicShell";
 import NewPasswordForm from "@/components/NewPasswordForm";
-import { api, isDemoMode } from "@/lib/api";
+import { api } from "@/lib/api";
 import { routes } from "@/routes/manifest";
 
 function ForgotPassword() {
@@ -84,9 +84,7 @@ export default function Recovery() {
             </h1>
           </header>
           <div className="card-content space-y-4">
-            {isDemoMode ? (
-              <p>Recovery is unavailable in demo mode.</p>
-            ) : reset ? (
+            {reset ? (
               <>
                 {token ? (
                   <NewPasswordForm token={token} />

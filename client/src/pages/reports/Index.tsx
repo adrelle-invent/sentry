@@ -16,7 +16,6 @@ import BudgetBurn from "./BudgetBurn";
 import EventTrend from "@/components/EventTrend";
 import {
   api,
-  isDemoMode,
   type Measurements,
   type Report,
   type ReportPeriod,
@@ -355,12 +354,7 @@ export default function ReportsList() {
     <div className="space-y-5">
       <PageHeader
         title="Reliability reports"
-        description={
-          <>
-            Request success, latency and error budgets by service.{" "}
-            {isDemoMode && "Demo data."}{" "}
-          </>
-        }
+        description="Request success, latency and error budgets by service."
       >
         <div className="flex gap-2">
           <button
@@ -425,7 +419,7 @@ export default function ReportsList() {
           {result?.error}
         </p>
       )}
-      {!isDemoMode && <AnnualHistory service={service} revision={revision} />}
+      <AnnualHistory service={service} revision={revision} />
     </div>
   );
 }

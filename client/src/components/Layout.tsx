@@ -16,7 +16,6 @@ import {
   X,
 } from "lucide-react";
 import { useSession } from "@/lib/session";
-import { isDemoMode } from "@/lib/api";
 import { routes } from "@/routes/manifest";
 import AppLogo from "./AppLogo";
 
@@ -84,11 +83,7 @@ function Navigation({
             </h2>
             <ul className="sidebar-menu">
               {navigation
-                .filter(
-                  (item) =>
-                    item.group === group &&
-                    (item.to !== routes.settings.path || !isDemoMode),
-                )
+                .filter((item) => item.group === group)
                 .map(({ to, label, Icon }) => (
                   <li key={to}>
                     <NavLink
@@ -211,7 +206,6 @@ export default function Layout() {
             <span className="font-medium">{current?.label}</span>
           </div>
           <div className="ml-auto flex items-center gap-2 min-w-0">
-            {isDemoMode && <span className="badge badge-warning">Demo</span>}
             <Link
               className="button button-ghost button-icon"
               to={routes.alerts.path}

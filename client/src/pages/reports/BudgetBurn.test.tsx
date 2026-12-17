@@ -1,16 +1,26 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { getDummyReports } from "@/lib/dummyData";
 import BudgetBurn from "./BudgetBurn";
 
-test("shows each service once and distinguishes missing traffic from zero burn", async () => {
-  const { services } = await getDummyReports("24h", "checkout");
-  const service = services[0];
-  if (!service.burn) throw new Error("Missing burn fixture");
-  service.burn.latency = {
-    state: "unknown",
-    rates: { 5: null, 30: 0, 60: 1, 360: 2 },
-  };
+const service = {
+  service_id: "checkout",
+  name: "Checkout API",
+  environment: "production",
+};
+
+test("shows each service once and distinguishes missing traffic from zero burn", () => {
+  const services = [
+    {
+      ...service,
+      burn: {
+        success: {
+          state: "critical",
+          rates: { 5: 18, 30: 10, 60: 15, 360: 3 },
+        },
+        latency: { state: "unknown", rates: { 5: null, 30: 0, 60: 1, 360: 2 } },
+      } as const,
+    },
+  ];
   const html = renderToStaticMarkup(<BudgetBurn services={services} />);
   expect(html.match(/Checkout API/g)).toHaveLength(1);
   expect(html).toContain(">Critical<");
@@ -19,8 +29,7 @@ test("shows each service once and distinguishes missing traffic from zero burn",
   expect(html).toContain(">0.00×<");
 });
 
-test("omits the panel for older report responses", async () => {
-  const { services } = await getDummyReports("7d", "checkout");
-  delete services[0].burn;
+test("omits the panel for older report responses", () => {
+  const services = [service];
   expect(renderToStaticMarkup(<BudgetBurn services={services} />)).toBe("");
 });

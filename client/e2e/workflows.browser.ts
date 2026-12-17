@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures.ts";
+import { test, expect, service } from "./fixtures.ts";
 import type { Page } from "@playwright/test";
 
 async function login(page: Page) {
@@ -308,4 +308,67 @@ test("installed app and browser icons use the AD. Sentry brand", async ({
     expect(response.ok(), url).toBe(true);
     expect(response.headers()["content-type"], url).toMatch(/^image\//);
   }
+});
+
+test.describe("dashboard API responses", () => {
+  test.use({ signedIn: true });
+  test("a new workspace guides the owner to service setup", async ({
+    page,
+  }) => {
+    await page.route("**/events/reports**", (r) =>
+      r.fulfill({
+        json: {
+          services: [],
+          current: { requests: 0, failures: 0 },
+          trend: [],
+          objectives: service.objectives,
+        },
+      }),
+    );
+    await page.route("**/incidents**", (r) =>
+      r.fulfill({ json: { items: [], has_more: false } }),
+    );
+    await page.route("**/issues**", (r) => r.fulfill({ json: { items: [] } }));
+    await page.goto("/dashboard");
+    await expect(
+      page.getByRole("link", { name: "Set up services" }),
+    ).toHaveAttribute("href", "/settings");
+    await expect(page.getByText(service.name)).toHaveCount(0);
+  });
+  test("unavailable reports show a retry prompt without invented metrics", async ({
+    page,
+  }) => {
+    await page.route("**/events/reports**", (r) =>
+      r.fulfill({ status: 503, json: {} }),
+    );
+    await page.goto("/dashboard");
+    await expect(page.getByRole("alert")).toContainText("Refresh to retry");
+    await expect(page.getByText("Service objectives")).toHaveCount(0);
+  });
+  test("a long service list from the API supports keyboard scrolling", async ({
+    page,
+  }) => {
+    const services = Array.from({ length: 12 }, (_, i) => ({
+      ...service,
+      service_id: String(i),
+      name: "Service " + i,
+    }));
+    await page.route("**/events/reports**", (r) =>
+      r.fulfill({
+        json: {
+          services,
+          current: service.current,
+          trend: [],
+          objectives: service.objectives,
+        },
+      }),
+    );
+    await page.goto("/dashboard");
+    const list = page.getByRole("region", { name: "Service performance" });
+    await list.focus();
+    await page.keyboard.press("End");
+    await expect
+      .poll(() => list.evaluate((el) => el.scrollTop))
+      .toBeGreaterThan(0);
+  });
 });

@@ -2,7 +2,7 @@ import EmptyState from "@/components/EmptyState";
 import Loading from "@/components/Loading";
 import { useEffect, useState } from "react";
 import { RefreshCw, Send } from "lucide-react";
-import { api, isDemoMode, type Alert } from "@/lib/api";
+import { api, type Alert } from "@/lib/api";
 import PageHeader from "@/components/PageHeader";
 import PersonalAlerts from "./PersonalAlerts";
 
@@ -31,13 +31,9 @@ export default function AlertsList() {
     <div className="space-y-5">
       <PageHeader
         title="Alerts"
-        description={
-          isDemoMode
-            ? "Sample delivery history."
-            : "Review notifications and choose how to receive them."
-        }
+        description="Review notifications and choose how to receive them."
       />
-      {!isDemoMode && <PersonalAlerts />}
+      <PersonalAlerts />
       <section className="card">
         <header className="card-header">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -50,12 +46,10 @@ export default function AlertsList() {
               Refresh
             </button>
           </div>
-          {!isDemoMode && (
-            <p className="card-description">
-              Fatal issues, regressions and issues reaching ten occurrences.
-              Published means the channel accepted the alert.
-            </p>
-          )}
+          <p className="card-description">
+            Fatal issues, regressions and issues reaching ten occurrences.
+            Published means the channel accepted the alert.
+          </p>
         </header>
         <div className="card-content divide-y divide-border">
           {failed && (

@@ -2,7 +2,7 @@ import Loading from "@/components/Loading";
 import RelatedFixes from "./RelatedFixes";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, isDemoMode, type AuditIssue, type IssueHistory } from "@/lib/api";
+import { api, type AuditIssue, type IssueHistory } from "@/lib/api";
 import { routes } from "@/routes/manifest";
 
 const labels = {
@@ -101,7 +101,7 @@ export default function IssueActivity({ issue, onChanged }: {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const signedIn = !isDemoMode && !!sessionStorage.getItem("access_token");
+  const signedIn = !!sessionStorage.getItem("access_token");
 
   useEffect(() => {
     if (!signedIn) return;
@@ -114,7 +114,6 @@ export default function IssueActivity({ issue, onChanged }: {
     return () => { active = false; };
   }, [issue.id, signedIn]);
 
-  if (isDemoMode) return null;
   if (!signedIn) return (
     <Link className="text-sm underline" to={routes.login.path}>Sign in to view resolution history</Link>
   );

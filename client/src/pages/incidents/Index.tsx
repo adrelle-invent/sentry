@@ -5,7 +5,7 @@ import { routes } from "@/routes/manifest";
 import Loading from "@/components/Loading";
 import PageHeader from "@/components/PageHeader";
 import { useEffect, useState } from "react";
-import { api, isDemoMode, type Incident, type IncidentPage } from "@/lib/api";
+import { api, type Incident, type IncidentPage } from "@/lib/api";
 
 export function Timeline({
   item,
@@ -112,13 +112,7 @@ export default function Incidents() {
     <div className="space-y-5">
       <PageHeader
         title="Incidents"
-        description={
-          <>
-            {" "}
-            Error budget burn at each transition. Updates every minute.{" "}
-            {isDemoMode && "Demo mode."}{" "}
-          </>
-        }
+        description="Error budget burn at each transition. Updates every minute."
       >
         <div className="segmented-switcher">
           {(["active", "resolved"] as const).map((tab) => (
