@@ -124,6 +124,33 @@ The grouping worker locks the issue and considers persisted occurrences strictly
 
 Run `bash infra/test-workers.sh` to exercise authorization, concurrent resolution, stale versions, undo expiry, late events, duplicate deliveries and alert counts in disposable containers.
 
+## Past fixes and calendar-year reports
+
+To investigate a recurring problem, open **Issues** and select the issue. Signed-in users see the exact fingerprint's resolution timeline first. Choose **Find similar fixes** to look for related problems with different fingerprints in the same service. This runs on demand. Keyword search and exact history remain available without a provider.
+
+### Optional embedding setup
+
+Apply `alembic upgrade head` before updating the API, grouping worker and outbox worker. Configure the same `ISSUE_EMBEDDING_BASE_URL` and `ISSUE_EMBEDDING_MODEL` on the API and outbox worker. The base URL should include any API version prefix. The worker appends `/embeddings` and expects an OpenAI-compatible response containing one 1,536-dimensional vector. Supply `ISSUE_EMBEDDING_API_KEY` to the worker if required. Use an approved endpoint and redact sensitive data upstream.
+
+With both settings present, starting the outbox worker **automatically backfills existing issues across workspaces**. This may incur provider costs. The input contains the trimmed title and, when present, the first 1,000 characters of the root cause separated by a newline. For example, an input could be
+
+```text
+Database pool exhausted
+Connections remain checked out after cancelled requests
+```
+
+Resolution notes, raw attributes, timestamps and trace IDs have no dedicated fields in the embedding input. Titles and root causes can themselves contain sensitive text. The worker leases one issue at a time, commits before provider I/O and retries failures after a five-minute lease. Title or root-cause edits clear the vector and invalidate in-flight results. Changing the endpoint or model selects a different embedding space and schedules reindexing. Remove the settings and restart the API and worker to disable semantic lookup. Stored vectors remain in PostgreSQL.
+
+`GET /api/v1/issues/{issue_id}/related-fixes` requires a signed-in member. It returns up to five other issues from the same workspace and service with a cosine similarity of at least 0.75. Each result includes its latest non-undone resolution note, resolution date and current status. A reopened issue may still have useful prior fixes. Scores are similarity measures, not probabilities of a correct fix. The query uses exact pgvector distance over the scoped issues. Measure service cardinality and latency before introducing approximate indexing.
+
+The cutoff is provisional. From `server`, run `uv run python -m scripts.check_relevance` with provider settings to compare three synthetic paraphrases with distractors. This sends nine synthetic titles to the configured endpoint and reads no database records. The disposable worker suite uses controlled vectors to check database ranking and access boundaries independently of model quality.
+
+### Annual history
+
+In **Reports**, select a service or all services and expand **Annual issue and incident history**. The initial year is the previous UTC calendar year. This section loads separately from rolling SLO reports and needs no model.
+
+`GET /api/v1/events/reports/annual?year=2025` accepts an optional `service_id`. The report uses a single database snapshot from January 1 inclusive through the next January 1 exclusive. It sums eligible requests, failures and fast completions across counter tiers before calculating percentages. It combines live grouped errors and expired issue counts, ranks the ten most frequent issues and shows their current status. Incident openings and recoveries count separately by transition date. A recovery can belong to an incident opened in a previous year. Missing traffic produces null percentages. Counts reflect retained telemetry and do not prove complete coverage for a year.
+
 ## Notification and analysis delivery
 
 ### Personal alerts

@@ -28,11 +28,11 @@ Keep Dashboard for current health. Add service objectives to service detail. Sta
 | --- | --- | --- |
 | [HTTP ingestion](../server/modules/telemetry/router.py) | Service-scoped API keys, single and batch routes, schema validation, whole-batch rejection and mixed-batch tests | Count rejections separately from worker discards |
 | [Event processing](../server/modules/telemetry/worker.py) | Redis consumer groups, PostgreSQL persistence and deduplication, pending work recovery | Quantify loss and recovery under faults and profile the replay key index at scale |
-| [Issue grouping](../server/modules/telemetry/services/issue_service.py) | Grouping, status filters, versioned resolution history, admin controls and automatic regressions | Similarity lookup across different fingerprints |
+| [Issue grouping](../server/modules/telemetry/services/issue_service.py) | Grouping, status filters, versioned resolution history, admin controls and automatic regressions | Measure grouping performance at high fingerprint cardinality |
 | [Metrics](../server/modules/telemetry/services/metrics.py) | Transactional counter slots, per-service objectives, shared burn signals, scheduled [incident evaluation](../server/modules/telemetry/services/incidents.py), timelines, reports and durable rollups | Measure historical report costs across many services |
 | [History](../server/modules/telemetry/history_worker.py) | Opt-in verified Parquet archives, UTC rollups, issue counts and replay protection | Validate a real storage provider and measure retained bytes per event |
 | [Delivery](../server/modules/telemetry/outbox_worker.py) | Transactional incident and regression notifications, personal preferences, in-app and SMTP delivery, shared log and Twilio issue alerts | Validate real SMTP delivery and tune thresholds with representative traffic |
-| [Historical search](../server/modules/telemetry/models/issue.py) | Nullable 1,536-dimensional issue vector and keyword search in the router | Populate vectors, query neighbors, display fixes from related issues and evaluate relevance |
+| [Historical search](TELEMETRY-PIPELINE.md#past-fixes-and-calendar-year-reports) | Optional background embeddings, same-service related fixes, keyword fallback and UTC calendar-year reports | Calibrate the similarity cutoff with a chosen provider and measure query latency |
 
 ## Target architecture
 
@@ -104,7 +104,7 @@ The [history worker](TELEMETRY-PIPELINE.md#history-and-verified-expiry) is opt-i
 | 2. Reliability monitoring (implemented) | Service overrides, shared burn rules and incident timeline | [Concurrent replay](../server/scripts/validate_incidents.py) covers low traffic, escalation, target changes, independent objectives, missing minutes, recovery and recurrence |
 | 3. Delivery (implemented) | In-app and email preferences through the outbox | [Delivery replay](../server/scripts/validate_notifications.py) checks recipient isolation, duplicate fanout, expired lease reclamation and simulated SMTP failure and retry |
 | 4. History (implemented) | Durable rollups, verified archives and expiry | [History replay](../server/scripts/validate_history.py) compares rolling reports and issue totals, restores verified partitions and exercises upload failure, late events and replay |
-| 5. Similar fixes and reports | Contextual vector retrieval, then historical insights | Test known paraphrases against unrelated issues. Verify annual totals from a seeded year without raw events |
+| 5. Similar fixes and reports (implemented) | Contextual vector retrieval and annual summaries | [Insights replay](../server/scripts/validate_insights.py) checks scoped pgvector ranking using controlled vectors and verifies a year without raw events. [Model evaluation](../server/scripts/check_relevance.py) requires a configured provider |
 
 ### Scaling experiment across phases
 
