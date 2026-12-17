@@ -13,7 +13,7 @@ from modules.telemetry.dashboard import dashboard_workspace_id
 from modules.telemetry.models.metrics import (
     COUNTERS,
     LATENCY_BOUNDS,
-    service_metrics,
+    metric_minutes,
 )
 from modules.telemetry.models.service import Service
 
@@ -152,7 +152,7 @@ async def report(
     environment: str | None = None,
 ):
     start, end, step, size = window(period, datetime.now(UTC))
-    m = service_metrics.c
+    m = metric_minutes.c
     selected = select(
         Service.id,
         Service.name,
@@ -188,6 +188,8 @@ async def report(
         .where(
             m.workspace_id == dashboard_workspace_id(),
             m.bucket >= start - (end - start),
+            m.hour_start >= (start - (end - start)).replace(minute=0),
+            m.hour_start < end,
             m.bucket < end,
             m.service_id.in_([s.id for s in services]),
         )

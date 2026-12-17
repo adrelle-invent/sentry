@@ -167,7 +167,7 @@ async def test_service_edit_and_delete_guard(dashboard):
     db.scalar.side_effect = [service, None, None, uuid4()]
     assert (await client.delete(path)).status_code == 409
     db.delete.assert_not_awaited()
-    db.scalar.side_effect = [service, None, None, None]
+    db.scalar.side_effect = [service, None, None, None, None]
     assert (await client.delete(path)).status_code == 204
     db.delete.assert_awaited_once_with(service)
 

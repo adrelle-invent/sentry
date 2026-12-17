@@ -47,3 +47,23 @@ service_metrics = Table(
     ),
     Index("ix_service_metrics_time", "workspace_id", "bucket"),
 )
+
+
+# Read-only views. The hourly fragments preserve exact rolling boundaries.
+def history_view(name, *extra):
+    from sqlalchemy import column, table
+
+    return table(
+        name,
+        column("workspace_id", Uuid),
+        column("service_id", Uuid),
+        column("bucket", DateTime(timezone=True)),
+        *(column(k, BigInteger) for k in COUNTERS),
+        *extra,
+    )
+
+
+metric_totals = history_view("metric_totals")
+metric_minutes = history_view(
+    "metric_minutes", Column("hour_start", DateTime(timezone=True))
+)

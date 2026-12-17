@@ -18,7 +18,7 @@ from modules.telemetry.dashboard import dashboard_workspace_id
 from modules.telemetry.enums import ServiceEnvironment
 from modules.telemetry.models.event import Event
 from modules.telemetry.models.issue import Issue
-from modules.telemetry.models.metrics import service_metrics
+from modules.telemetry.models.metrics import metric_totals, service_metrics
 from modules.telemetry.models.outbox import OutboxEvent
 from modules.telemetry.models.service import Service
 from modules.telemetry.schemas.event import (
@@ -95,7 +95,7 @@ async def get_reliability(db: SessionDep):
 
 @router.get("/stats")
 async def get_event_stats(db: SessionDep):
-    m = service_metrics.c
+    m = metric_totals.c
     levels = ("debug", "info", "warn", "error", "fatal")
     services = await db.execute(
         select(
@@ -103,7 +103,7 @@ async def get_event_stats(db: SessionDep):
             Service.environment,
             *(func.sum(m[level + "_count"]) for level in levels),
         )
-        .join_from(Service, service_metrics, m.service_id == Service.id)
+        .join_from(Service, metric_totals, m.service_id == Service.id)
         .where(
             m.workspace_id == dashboard_workspace_id(),
             Service.workspace_id == m.workspace_id,
