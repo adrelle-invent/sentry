@@ -305,19 +305,34 @@ function Fields({ editor, services }: { editor: Editor; services: Service[] }) {
         />
       </label>
       {!user && (
-        <div className="form-group">
-          <label htmlFor="member-password" className="form-label">
-            Password
-          </label>
-          <PasswordInput
-            name="password"
-            id="member-password"
-            autoComplete="new-password"
-            required
-            minLength={12}
-            maxLength={128}
-            placeholder="At least 12 characters"
-          />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="form-group">
+            <label htmlFor="member-password" className="form-label">
+              Password
+            </label>
+            <PasswordInput
+              name="password"
+              id="member-password"
+              autoComplete="new-password"
+              required
+              minLength={12}
+              maxLength={128}
+              placeholder="At least 12 characters"
+            />
+          </div>
+          <div className="form-group">
+            <label htmlFor="member-confirmation" className="form-label">
+              Confirm password
+            </label>
+            <PasswordInput
+              name="confirmation"
+              id="member-confirmation"
+              autoComplete="new-password"
+              required
+              minLength={12}
+              maxLength={128}
+            />
+          </div>
         </div>
       )}
       <label className="form-group">
@@ -435,6 +450,17 @@ function WorkspaceSettings() {
     if (!action || busy) return;
     const form = new FormData(e.currentTarget);
     const field = (name: string) => String(form.get(name) ?? "").trim();
+    if (
+      action.kind === "user" &&
+      !action.item &&
+      form.get("password") !== form.get("confirmation")
+    ) {
+      setError("Passwords do not match.");
+      e.currentTarget
+        .querySelector<HTMLInputElement>("#member-confirmation")
+        ?.focus();
+      return;
+    }
     const active = form.has("active");
     setError("");
     setBusy(true);
