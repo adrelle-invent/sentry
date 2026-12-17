@@ -44,3 +44,18 @@ it.each([null, "session"])(
     expect(html).toBe("");
   },
 );
+
+it("shows pending instructions after unverified login without allowing confirmation", () => {
+  const html = renderToStaticMarkup(
+    <MemoryRouter
+      initialEntries={[
+        { pathname: "/verify-email", state: { pendingVerification: true } },
+      ]}
+    >
+      <VerifyEmail />
+    </MemoryRouter>,
+  );
+  expect(html).toContain("Verify your email before signing in");
+  expect(html).toContain('href="/login"');
+  expect(html).not.toContain(">Verify email</button>");
+});

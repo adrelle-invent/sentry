@@ -13,7 +13,8 @@ export default function VerifyEmail() {
   const [verified, setVerified] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const [error, setError] = useState("");
-  if (!token) {
+  const pending = !token && state?.pendingVerification === true;
+  if (!token && !pending) {
     // The dashboard gate validates the session with /auth/me before rendering.
     const hasSession = isDemoMode || sessionStorage.getItem("access_token");
     return (
@@ -23,7 +24,7 @@ export default function VerifyEmail() {
       />
     );
   }
-  const canConfirm = !isDemoMode && !invalid && !verified;
+  const canConfirm = !!token && !isDemoMode && !invalid && !verified;
   const Icon = verified ? CircleCheck : invalid ? MailWarning : Mail;
 
   async function confirm() {
@@ -73,7 +74,18 @@ export default function VerifyEmail() {
             </h1>
           </header>
           <div className="card-content space-y-4 text-sm">
-            {verified ? (
+            {pending ? (
+              <>
+                <p>
+                  Verify your email before signing in. Open your verification
+                  link and select Verify email.
+                </p>
+                <p className="card-description">
+                  The link expires in 30 minutes. Sign in again to request a new
+                  one, or contact your workspace administrator for help.
+                </p>
+              </>
+            ) : verified ? (
               <p role="status">Your account is ready. Sign in to continue.</p>
             ) : invalid ? (
               <p role="alert">
@@ -107,7 +119,7 @@ export default function VerifyEmail() {
               to={routes.login.path}
               state={{ from: state?.from }}
             >
-              Sign in
+              {pending ? "Back to sign in" : "Sign in"}
             </Link>
           </div>
         </section>
