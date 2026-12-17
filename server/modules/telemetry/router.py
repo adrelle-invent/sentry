@@ -30,6 +30,7 @@ from modules.telemetry.schemas.event import (
     PaginatedEventsResponse,
 )
 from modules.telemetry.services import lifecycle
+from modules.telemetry.services.embeddings import related_fixes
 from modules.telemetry.services.event_service import EventService
 from modules.telemetry.services.metrics import Period, report, window
 from modules.tenancy.deps import ProducerDep
@@ -370,3 +371,13 @@ async def change_issue(
 ):
     issue = await lifecycle.change_status(db, actor, issue_id, body)
     return await lifecycle.history(db, actor, issue)
+
+
+@issues_router.get("/{issue_id}/related-fixes")
+async def issue_fixes(
+    issue_id: UUID,
+    db: TxSessionDep,
+    user: Annotated[User, Depends(current_user)],
+):
+    issue = await lifecycle.get_issue(db, user, issue_id)
+    return await related_fixes(db, issue)

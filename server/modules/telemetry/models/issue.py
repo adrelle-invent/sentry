@@ -86,7 +86,10 @@ class Issue(Base, UUIDMixin, TimestampMixin, TenancyMixin):
         JSON, nullable=True
     )
 
-    # 1536-dimensional vector for OpenAI text-embedding-3-small
+    embedding_space: Mapped[str | None] = mapped_column(String(64))
+    embedding_retry_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
     embedding: Mapped[list[float] | None] = mapped_column(
         Vector(dim=1536),
         nullable=True,

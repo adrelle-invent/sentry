@@ -12,6 +12,7 @@ from modules.telemetry.models.issue import Issue
 from modules.telemetry.models.outbox import OutboxEvent, OutboxStatus
 from modules.telemetry.services.alert_service import AlertPayload, AlertService
 from modules.telemetry.services.analysis import ChatAnalyzer, IssueAnalyzer
+from modules.telemetry.services.embeddings import run_indexer, space
 from modules.telemetry.services.notifications import email, fanout
 
 logger = get_logger(__name__)
@@ -160,6 +161,8 @@ async def main():
     try:
         async with asyncio.TaskGroup() as group:
             group.create_task(run("issue.alert"))
+            if space():
+                group.create_task(run_indexer(async_session_factory))
             group.create_task(run("notification.transition"))
             if settings.SMTP_HOST and settings.SMTP_FROM:
                 group.create_task(run("notification.email"))

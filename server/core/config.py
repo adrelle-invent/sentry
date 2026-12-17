@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     EVENT_STREAM_CAPACITY: int = Field(default=100000, ge=100)
     INGEST_REQUESTS_PER_SECOND: int = Field(default=200, ge=1)
     ERROR_FREE_TARGET: float = Field(default=99.9, ge=0, le=100)
+    ISSUE_EMBEDDING_MODEL: str | None = None
+    ISSUE_EMBEDDING_BASE_URL: str | None = None
+    ISSUE_EMBEDDING_API_KEY: SecretStr | None = None
+
     ISSUE_AI_MODEL: str | None = None
     ISSUE_AI_BASE_URL: str = "https://api.openai.com/v1"
     ISSUE_AI_API_KEY: SecretStr | None = None
