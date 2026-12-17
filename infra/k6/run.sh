@@ -7,7 +7,22 @@ k6_image=grafana/k6@sha256:3d8e5c7f1d53ec59408c2ffbd9943602a0985ffcbd4a2430ec00f
 batches=${BATCHES:-100}
 rate=${BATCHES_PER_SECOND:-60}
 vus=${VUS:-8}
+mode=${BENCH_MODE:-capacity}
+app_limits=()
+db_limits=()
+workers=2
 consumers=${CONSUMERS:-4}
+case "$mode" in
+    baseline)
+        app_limits=(--cpus=0.25 --memory=256m)
+        db_limits=(--cpus=0.50 --memory=512m)
+        workers=1
+        consumers=${CONSUMERS:-1}
+        [[ ${TUNED:-0} == 0 ]] || { echo 'Use capacity mode for tuning' >&2; exit 2; }
+        ;;
+    capacity) ;;
+    *) echo 'BENCH_MODE must be baseline or capacity' >&2; exit 2 ;;
+esac
 retries=${RETRIES:-0}
 recovery=${RECOVERY:-0}
 [[ "$recovery" == 0 || "$recovery" == 1 ]] || exit 2
@@ -32,7 +47,7 @@ if (( profile )); then
 fi
 for n in "$batches" "$rate" "$vus" "$consumers"; do [[ "$n" =~ ^[1-9][0-9]*$ ]] || exit 2; done
 docker image inspect "$image" >/dev/null
-db=$(docker run --rm -d --network none --shm-size=256m -e POSTGRES_HOST_AUTH_METHOD=trust pgvector/pgvector:pg18-trixie "${postgres_args[@]}")
+db=$(docker run --rm -d --network none "${db_limits[@]}" --shm-size=256m -e POSTGRES_HOST_AUTH_METHOD=trust pgvector/pgvector:pg18-trixie "${postgres_args[@]}")
 siblings=()
 cleanup(){
     if (( ${#siblings[@]} )); then docker stop -t 4 "${siblings[@]}" >/dev/null || true; fi
@@ -40,15 +55,15 @@ cleanup(){
 }
 trap cleanup EXIT
 net=(--network "container:$db")
-cache=$(docker run --rm -d "${net[@]}" redis:8.6.0-alpine3.23 redis-server --maxmemory 160mb --maxmemory-policy noeviction)
+cache=$(docker run --rm -d "${net[@]}" "${app_limits[@]}" redis:8.6.0-alpine3.23 redis-server --maxmemory 160mb --maxmemory-policy noeviction)
 siblings+=("$cache")
-for i in {1..50}; do
+for i in {1..120}; do
     if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres >/dev/null; then break; fi
     sleep 1
 done
 sql(){ docker exec "$db" psql -XAtq -v ON_ERROR_STOP=1 -U postgres -c "$1"; }
 sql 'CREATE EXTENSION vector'
-app=("${net[@]}" -v "$PWD/server:/code:ro" -w /code -e PYTHONDONTWRITEBYTECODE=1
+app=("${net[@]}" "${app_limits[@]}" -v "$PWD/server:/code:ro" -w /code -e PYTHONDONTWRITEBYTECODE=1
      -e DB_HOST=127.0.0.1 -e DB_PORT=5432 -e DB_USERNAME=postgres -e DB_PASSWORD=test -e DB_DATABASE=postgres
      -e REDIS_HOST=127.0.0.1 -e REDIS_PORT=6379 -e DASHBOARD_WORKSPACE_SLUG=ad-sentry -e APP_DEBUG=false
      -v /dev/null:/code/.env:ro -e APP_KEY=local_test_only_1234567890abcdef1234567890 "$image")
@@ -69,22 +84,23 @@ sql "INSERT INTO access_keys(workspace_id,name,key_prefix,key_hash,is_active)
      FROM workspaces WHERE slug='ad-sentry';
      INSERT INTO access_key_services(access_key_id,service_id)
      SELECT k.id,s.id FROM access_keys k JOIN services s ON s.workspace_id=k.workspace_id;"
-api=$(docker run --rm -d "${app[@]}" uvicorn main:app --host 127.0.0.1 --port 3001 --workers 2 --no-access-log)
+api=$(docker run --rm -d "${app[@]}" uvicorn main:app --host 127.0.0.1 --port 3001 --workers "$workers" --no-access-log)
 siblings+=("$api")
+echo "mode=$mode api_workers=$workers consumers=$consumers"
 start_consumer(){ docker run --rm -d "${app[@]}" python -m modules.telemetry.worker; }
 for ((i=0;i<consumers;i++)); do
     consumer_index=${#siblings[@]}
     consumer=$(start_consumer)
     siblings+=("$consumer")
 done
-for worker in issue_auditor outbox_worker; do
+for worker in issue_auditor outbox_worker incident_worker; do
     siblings+=("$(docker run --rm -d "${app[@]}" python -m "modules.telemetry.$worker")")
 done
-for i in {1..60}; do
-    if docker exec "$api" curl -fsS http://127.0.0.1:3001/healthz >/dev/null 2>&1; then break; fi
+for i in {1..120}; do
+    if docker exec "$api" curl -fsS http://127.0.0.1:3001/readyz >/dev/null 2>&1; then break; fi
     sleep 1
 done
-docker exec "$api" curl -fsS http://127.0.0.1:3001/healthz
+docker exec "$api" curl -fsS http://127.0.0.1:3001/readyz
 echo " batches=$batches rate=$rate vus=$vus consumers=$consumers retries=$retries postgres=${postgres_args[*]}"
 docker run --rm "${net[@]}" "$k6_image" version
 pending_count(){
@@ -140,6 +156,7 @@ for i in {1..180}; do
     if [[ "$left" == 0 && "$(sql "SELECT count(*) FROM events WHERE issue_id IS NULL AND level IN ('error','fatal')")" == 0 ]]; then break; fi
     sleep 1
 done
+[[ "$(sql "SELECT count(*) FROM events WHERE issue_id IS NULL AND level IN ('error','fatal')")" == 0 ]] || rc=1
 echo "verified_drain_ms=$(($(date +%s%3N)-start)) stream=$left"
 if (( profile )); then
     sql "SELECT json_build_object('insert_ms',round(sum(total_exec_time) FILTER (WHERE toplevel)::numeric,1),

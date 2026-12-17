@@ -18,6 +18,7 @@ done
 docker exec "$db" psql -U postgres -c 'CREATE EXTENSION vector'
 run_api() {
     docker run --rm --network "container:$db" -v "$PWD/server:/code:ro" -w /code \
+    -v /dev/null:/code/.env:ro \
     -e ISOLATED_PIPELINE_TEST=1 -e PYTHONDONTWRITEBYTECODE=1 \
     -e DB_HOST=127.0.0.1 -e DB_PORT=5432 -e DB_USERNAME=postgres \
     -e DB_PASSWORD=test -e DB_DATABASE=postgres -e REDIS_HOST=127.0.0.1 -e REDIS_PORT=6379 \
@@ -81,3 +82,19 @@ if [[ ${TEST_HISTORY:-0} == 1 ]]; then
 fi
 run_api python -m scripts.validate_insights
 run_api python -m scripts.validate_auth
+
+# Verify a populated database can be restored into a separate empty database.
+docker exec "$db" createdb -U postgres restore_check
+docker exec "$db" pg_dump -U postgres -Fc postgres |
+    docker exec -i "$db" pg_restore --exit-on-error -U postgres -d restore_check
+check_restore() {
+    docker exec "$db" psql -U postgres -d "$1" -XAtq -v ON_ERROR_STOP=1 -c \
+        "SELECT version_num, (SELECT count(*) FROM events),
+                (SELECT count(*) FROM issues), (SELECT count(*) FROM users),
+                (SELECT extversion FROM pg_extension WHERE extname='vector')
+         FROM alembic_version"
+}
+original=$(check_restore postgres)
+restored=$(check_restore restore_check)
+[[ -n "$original" && "$original" == "$restored" ]]
+echo 'PASS: PostgreSQL dump restored with matching migration, row counts and pgvector'

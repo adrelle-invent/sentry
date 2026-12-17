@@ -1,5 +1,9 @@
 # Local ingestion benchmark
 
+## Current profiles
+
+Use `BENCH_MODE=baseline BATCHES=10 BATCHES_PER_SECOND=2 bash infra/k6/run.sh` for a small smoke test with Compose CPU and memory limits, one Uvicorn process and one consumer. The default `capacity` mode uses two API processes and four consumers without container quotas. Both start the incident worker alongside the auditor and outbox. Neither runs the development reloader or optional archive worker. The measurements below predate the incident worker addition.
+
 ## Method
 
 Each k6 iteration sends 100 unique request completions in one batch to the real API. Eight virtual users share the iterations and pace themselves. The configured rate is a ceiling. Slow requests and retry backoff reduce offered load. Four services receive equal traffic across the long runs. Each batch simulates 98 successful completions, one 404 and one 503. Those statuses describe the monitored service. Ingestion itself should return HTTP 202.
