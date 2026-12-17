@@ -164,3 +164,26 @@ async def test_verification_preview_and_confirmation(account, monkeypatch):
     db.scalar.return_value = None
     assert (await client.post("verify-email", json=payload)).status_code == 400
     smtp.assert_not_called()
+
+
+async def test_resend_only_previews_for_pending_accounts(account, monkeypatch):
+    client, db, user = account
+    preview = MagicMock()
+    monkeypatch.setattr(auth, "log_verification", preview)
+    body = {"email": user.email}
+    result = await client.post("resend-verification", json=body)
+    assert result.status_code == 202
+    assert result.json() == {"accepted": True}
+    query = str(db.scalar.call_args.args[0].whereclause)
+    for condition in (
+        "users.workspace_id",
+        "users.email =",
+        "users.is_active IS true",
+        "users.email_verified_at IS NULL",
+    ):
+        assert condition in query
+    db.scalar.return_value = None
+    unavailable = await client.post("resend-verification", json=body)
+    assert unavailable.status_code == result.status_code
+    assert unavailable.json() == result.json()
+    preview.assert_called_once_with(user)

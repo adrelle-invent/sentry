@@ -201,8 +201,26 @@ async def me(user: Annotated[User, Depends(current_user)]):
     }
 
 
-class ForgotPassword(BaseModel):
+class AccountEmail(BaseModel):
     email: EmailStr
+
+
+@auth_router.post("/resend-verification", status_code=202)
+@limiter.limit("3/minute")
+async def resend_verification(
+    request: Request, db: SessionDep, body: AccountEmail
+):
+    user = await db.scalar(
+        select(User).where(
+            User.workspace_id == dashboard_workspace_id(),
+            User.email == body.email,
+            User.is_active.is_(True),
+            User.email_verified_at.is_(None),
+        )
+    )
+    if user:
+        log_verification(user)
+    return {"accepted": True}
 
 
 class NewPassword(BaseModel):
@@ -251,7 +269,7 @@ def send_reset(address: str, link: str):
 async def forgot_password(
     request: Request,
     db: SessionDep,
-    body: ForgotPassword,
+    body: AccountEmail,
     background: BackgroundTasks,
 ):
     if settings.APP_ENV != "local" and not (
