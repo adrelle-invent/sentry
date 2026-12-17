@@ -122,6 +122,10 @@ async def main():
         admin_headers = {
             "Authorization": "Bearer " + login.json()["access_token"]
         }
+        assert (await client.get("http://test/readyz")).status_code == 200
+        state = await client.get("pipeline", headers=admin_headers)
+        assert state.status_code == 200, state.text
+        assert state.json()["global_stream_depth"] == 0
         created = await client.post(
             "access-keys", json=key_spec, headers=admin_headers
         )
@@ -219,6 +223,7 @@ async def main():
             ]
             r = await client.post("events/batch", json={"events": rows})
             assert r.status_code == 202, r.text
+        assert (await client.get("http://test/readyz")).status_code == 503
         r = await client.post("events", json=dict(base, message="full"))
         assert r.status_code == 503, r.text
         for _ in range(7):

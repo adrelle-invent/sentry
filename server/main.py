@@ -9,6 +9,7 @@ from core.middleware import register_middlewares
 from core.rate_limiter import limiter
 from modules.telemetry.audit import audit_router
 from modules.telemetry.dashboard import workspace_router
+from modules.telemetry.health import router as health_router
 from modules.telemetry.incident_router import incidents_router
 from modules.telemetry.notification_router import router as notifications_router
 from modules.telemetry.router import (
@@ -41,6 +42,7 @@ def create_app() -> FastAPI:
 
 
 def _register_routes(app: FastAPI) -> None:
+    app.include_router(health_router, tags=["operations"])
     app.include_router(auth_router, prefix="/api/v1", tags=["auth"])
     app.include_router(ingest_router, prefix="/api/v1", tags=["events"])
     authenticated = [Depends(current_user)]

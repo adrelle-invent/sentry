@@ -103,7 +103,7 @@ Apply `alembic upgrade head` from the server environment before starting the upd
 - Evaluate active services with at least one eligible request in the last completed minute and at least 100 in the last five. These are initial learning defaults.
 - Open one incident per workspace, service and objective. Keep the original target through recovery. Escalate warning to critical once and retain peak severity.
 - Resolve after five consecutive minute checks below both trigger rules. Missing traffic, inactive services, skipped minutes and renewed breaches interrupt recovery. A subsequent breach creates a new incident.
-- Commit the workspace cursor and transitions together. Duplicate or older checks are ignored. After downtime the worker evaluates the latest window and skips missed checks. Late counters contribute to future windows without retroactively rewriting timelines.
+- Commit the workspace cursor and transitions together. Duplicate or older checks are ignored. Once initialized, the worker replays up to five completed minutes per tick after downtime. Older gaps reset recovery progress. The oldest queued Redis entry holds evaluation at the start of its enqueue minute until persistence catches up. This is a shared queue, so a stuck entry delays all workspaces. Producers sending old events after evaluation can still change future windows without rewriting past timelines.
 
 Deactivate services in Settings instead of deleting them. Inactive services reject new submissions but accepted events still drain. Open incidents move to `status=paused` until reactivation. Pausing does not count as recovery.
 
@@ -266,3 +266,10 @@ GROUP BY event_type, status;
 ### Event explorer
 
 Use `GET /api/v1/events?cursor=start&size=100` and pass each returned `next_cursor` as a URL-encoded query parameter, keeping filters unchanged. A null cursor ends the list. This mode reads one extra row and orders by occurrence time and ID. Numbered pages without a cursor still return exact totals for legacy clients. Event reads go directly to PostgreSQL. The old heartbeat-only stream has been removed.
+
+### Pipeline operations
+
+- Use `GET /healthz` for API liveness. Use `GET /readyz` for dependency checks. It returns 503 for database or Redis read failures and when the event stream reaches its configured entry limit. It does not perform a write or guarantee available Redis memory.
+- Administrators can inspect `GET /api/v1/pipeline`. Stream depth, capacity and oldest queued age cover the shared stream. The oldest unaudited error, incident evaluation age and outbox counts cover the dashboard workspace. Null ages indicate no matching row. A null incident evaluation age means the workspace has never been evaluated.
+- Investigate rising queue age, stale evaluations, old unassigned errors and overdue delivery attempts. These diagnostics show backlog and lag. Idle workers with no pending work may leave no signal.
+- Set `OUTBOX_RETENTION_DAYS` on the outbox worker to opt into expiry of published jobs, including inbox messages and shared alert history. The worker deletes up to 1,000 per batch using publication time. Pending, processing and failed rows are preserved. Unset it to keep history indefinitely.

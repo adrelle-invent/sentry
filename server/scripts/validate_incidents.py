@@ -53,7 +53,7 @@ async def main():
         async with factory.begin() as db:
             await evaluate(db, wid, start + t * minute)
 
-    async def sample(t, n, bad=0, slow=0):
+    async def sample(t, n, bad=0, slow=0, *, defer=False):
         async with factory.begin() as db:
             await db.execute(
                 service_metrics.insert().values(
@@ -65,7 +65,8 @@ async def main():
                     le_500=n - slow,
                 )
             )
-        await asyncio.gather(check(t), check(t))
+        if not defer:
+            await asyncio.gather(check(t), check(t))
 
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test/api/v1/"
@@ -118,12 +119,13 @@ async def main():
             "escalated",
             "resolved",
         ]
-        await sample(13, 1000000, 500000)
+        await sample(13, 1000000, 500000, defer=True)
+        await asyncio.gather(check(14), check(14))
         assert (await history())["success"]["id"] != first["id"]
         async with factory.begin() as db:
             service = await db.get(Service, sid)
             service.status = ServiceStatus.inactive
-        await check(14)
+        await check(15)
         assert not await history()
         assert "success" in await history("paused")
         async with factory.begin() as db:

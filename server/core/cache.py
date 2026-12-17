@@ -94,3 +94,17 @@ def get_cache() -> Cache:
 
 
 CacheDep = Annotated[Cache, Depends(get_cache)]
+
+
+# Read only the ID over the network, never the event body. XACKDEL removes
+# entries after commit, so the oldest entry includes pending and unread work.
+async def stream_state(client: Redis) -> tuple[int, int | None]:
+    depth, oldest = await client.eval(
+        """
+        local head = redis.call('XRANGE', KEYS[1], '-', '+', 'COUNT', 1)
+        return {redis.call('XLEN', KEYS[1]), head[1] and head[1][1] or ''}
+        """,
+        1,
+        "events",
+    )
+    return int(depth), int(oldest.split("-")[0]) if oldest else None

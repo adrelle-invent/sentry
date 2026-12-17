@@ -22,6 +22,7 @@ from modules.telemetry.services.notifications import enqueue
 MINUTE = timedelta(minutes=1)
 MIN_REQUESTS = 100
 HEALTHY_CHECKS = 5
+MAX_REPLAY_MINUTES = 5
 
 
 def transition(
@@ -101,8 +102,23 @@ async def evaluate(db: AsyncSession, workspace_id: UUID, end: datetime):
     )
     if cursor.evaluated_at >= end:
         return
-    consecutive = cursor.evaluated_at == end - MINUTE
-    cursor.evaluated_at = end
+    # Bound work after long outages. A gap breaks the recovery streak.
+    first = max(
+        cursor.evaluated_at + MINUTE, end - (MAX_REPLAY_MINUTES - 1) * MINUTE
+    )
+    while first <= end:
+        await evaluate_minute(
+            db, workspace_id, first, cursor.evaluated_at == first - MINUTE
+        )
+        cursor.evaluated_at = first
+        # Sessions disable autoflush. A later minute must see earlier transitions.
+        await db.flush()
+        first += MINUTE
+
+
+async def evaluate_minute(
+    db: AsyncSession, workspace_id: UUID, end: datetime, consecutive: bool
+):
     services = {
         s.id: s
         for s in await db.scalars(
