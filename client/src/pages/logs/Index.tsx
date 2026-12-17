@@ -323,7 +323,7 @@ export default function LogsExplorer() {
                     onClick={close}
                     disabled={deleting}
                     aria-label="Close event details"
-                    className="button button-outline p-1 rounded-full border-none hover:bg-muted"
+                    className="button button-ghost button-icon"
                     type="button"
                   >
                     <X className="h-4 w-4" />
@@ -498,7 +498,7 @@ export default function LogsExplorer() {
                     <button
                       disabled={deleting}
                       onClick={() => handleDelete(selectedLog.id)}
-                      className="button bg-rose-500 hover:bg-rose-600 border-none text-white cursor-pointer flex items-center gap-1"
+                      className="button button-danger"
                       type="button"
                     >
                       <Trash2 className="h-4 w-4" />

@@ -51,7 +51,7 @@ export default function BudgetBurn({ services }: { services: ServiceReport[] }) 
         </p>
       </div>
       <div className="card-content">
-        <div className="table-container overflow-x-auto">
+        <div tabIndex={0} className="table-container overflow-x-auto">
           <table className="table whitespace-nowrap" aria-label="Current budget burn by service">
             <thead>
               <tr>

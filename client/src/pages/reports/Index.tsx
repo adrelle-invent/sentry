@@ -205,7 +205,7 @@ function Summary({ report }: { report: Report }) {
             </div>
           )}
           {report.services.length > 0 && (
-            <div className="table-container overflow-x-auto">
+            <div tabIndex={0} className="table-container overflow-x-auto">
               <table className="table table-hover whitespace-nowrap">
                 <thead>
                   <tr>

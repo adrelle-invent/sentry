@@ -53,7 +53,7 @@ export default function ResendVerification({ token }: { token: string }) {
         </p>
       )}
       <button
-        className="button w-full bg-foreground text-background text-xs uppercase tracking-widest font-semibold rounded-md"
+        className="button button-primary w-full"
         type="button"
         onClick={resend}
         disabled={busy || seconds > 0}

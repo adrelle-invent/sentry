@@ -27,12 +27,18 @@ const VerifyEmail = lazy(() => import("@/pages/auth/VerifyEmail"));
 
 const LoadingFallback = () => <Loading label="Loading page…" variant="page" />;
 
+const pageTitles: Record<string, string> = {
+  [routes.login.path]: "Sign in",
+  [routes.events.path]: "Event explorer",
+  [routes.reports.path]: "Reliability reports",
+};
+
 function RouteRoot() {
   const { pathname } = useLocation();
   useEffect(() => {
     const name = Object.values(routes).find((route) => route.path === pathname);
     const label = name
-      ? pathname.slice(1).replaceAll("-", " ") || "Application reliability"
+      ? pageTitles[pathname] ?? (pathname.slice(1).replaceAll("-", " ") || "Application reliability")
       : "Page not found";
     document.title =
       label.charAt(0).toUpperCase() + label.slice(1) + " · AD. Sentry";

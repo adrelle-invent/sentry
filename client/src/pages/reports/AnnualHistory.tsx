@@ -29,7 +29,7 @@ export function AnnualSummary({ data }: { data: AnnualReport }) {
         ))}
       </dl>
       {data.issues.length > 0 && (
-        <div className="table-container overflow-x-auto">
+        <div tabIndex={0} className="table-container overflow-x-auto">
           <table className="table">
             <caption className="text-left font-semibold pb-2">Most frequent issues in {data.year}</caption>
             <thead><tr><th>Service</th><th>Issue</th><th>Current status</th><th>Occurrences</th></tr></thead>

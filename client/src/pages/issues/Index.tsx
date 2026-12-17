@@ -183,13 +183,13 @@ export default function IssuesList() {
   const getSeverityBadgeClass = (severity: string) => {
     switch (severity.toUpperCase()) {
       case "CRI":
-        return "badge-danger text-danger bg-danger/10 border-danger/25";
+        return "badge-danger";
       case "MED":
-        return "badge-warning text-warning bg-warning/10 border-warning/25";
+        return "badge-warning";
       case "LOW":
-        return "badge-success text-success bg-success/10 border-success/25";
+        return "badge-info";
       default:
-        return "badge-accent text-primary bg-primary/10 border-primary/25";
+        return "badge-neutral";
     }
   };
 
@@ -460,7 +460,7 @@ export default function IssuesList() {
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-1.5">
                       <span
-                        className={`badge text-[10px] px-1.5 py-0.5 border font-semibold ${getSeverityBadgeClass(issue.severity)}`}
+                        className={`badge ${getSeverityBadgeClass(issue.severity)}`}
                       >
                         {issue.severity}
                       </span>

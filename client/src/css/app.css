@@ -21,3 +21,11 @@
     *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   }
 }
+
+/* Keep small status labels and table text legible on tinted surfaces. */
+:root:not(.dark) {
+  --warning: var(--amber-800);
+  --danger: var(--rose-800);
+  --danger-hover: var(--rose-900);
+  --neutral-foreground: color-mix(in srgb, var(--slate-500) 75%, var(--slate-700));
+}

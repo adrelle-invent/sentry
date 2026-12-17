@@ -202,6 +202,9 @@ export default function ServiceObjectives({
               <span className="w-28 text-center">SLO status</span>
             </div>
             <div
+              tabIndex={services.length > 3 ? 0 : undefined}
+              role="region"
+              aria-label="Service performance"
               className={`divide-y divide-border ${services.length > 3 ? "max-h-96 overflow-y-auto" : ""}`}
             >
               {[...services]
