@@ -1,3 +1,4 @@
+import PersonalAlerts from "./PersonalAlerts";
 import { useEffect, useState } from "react";
 import { api, isDemoMode } from "@/lib/api";
 import type { Alert } from "@/lib/api";
@@ -138,13 +139,15 @@ export default function AlertsList() {
 
   if (!isDemoMode) {
     return (
+      <div className="space-y-5">
+      <PersonalAlerts />
       <section className="card">
         <header className="card-header">
           <div className="flex items-center justify-between">
-            <h1 className="card-title flex gap-2 items-center"><Bell size={18} /> Alert delivery</h1>
+            <h1 className="card-title flex gap-2 items-center"><Bell size={18} /> Shared issue delivery</h1>
             <button className="button button-outline button-sm" onClick={handleRefresh}><RefreshCw size={14}/>Refresh</button>
           </div>
-          <p className="card-description">Alerts are queued for new fatal issues and when an issue reaches 10 occurrences. Published means the configured channel accepted the notification.</p>
+          <p className="card-description">Alerts are queued for new fatal issues, regressions and the first 10-occurrence threshold. Personal preferences only affect your inbox and email. Published means the configured channel accepted the notification.</p>
         </header>
         <div className="card-content divide-y divide-border">
           {failed && <p className="form-error" role="alert">Unable to load delivery history.</p>}
@@ -161,6 +164,7 @@ export default function AlertsList() {
           ))}
         </div>
       </section>
+      </div>
     );
   }
 

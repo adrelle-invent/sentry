@@ -123,6 +123,14 @@ export interface AuditIssue {
   timestamp: string;
 }
 
+export type NotificationKind = "degradation" | "recovery" | "regression";
+export type Preferences = Record<NotificationKind, { in_app: boolean; email: boolean }>;
+export interface Inbox {
+  preferences: Preferences;
+  email_available: boolean;
+  items: { id: string; created_at: string; kind: NotificationKind; message: string }[];
+}
+
 export interface Alert {
   id: string;
   service: string;
@@ -253,6 +261,9 @@ export interface IncidentPage {
 }
 
 export const api = {
+  inbox: () => fetchApi<Inbox>("/notifications"),
+  savePreferences: (body: Preferences) =>
+    fetchApi<Preferences>("/notifications/preferences", { method: "PUT", body }),
   getIncidents: async (status: "active" | "resolved", offset: number): Promise<IncidentPage> => {
     if (isDemoMode) return { items: [], has_more: false, recovery_checks: 5 };
     return fetchApi<IncidentPage>("/incidents", { params: { status, offset } });

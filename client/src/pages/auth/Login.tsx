@@ -31,7 +31,7 @@ export default function Login() {
         const result = await api.login(email, password);
         sessionStorage.setItem("access_token", result.access_token);
       }
-      navigate(location.state?.settings ? routes.settings.path : routes.dashboard.path, {
+      navigate(location.state?.alerts ? routes.alerts.path : location.state?.settings ? routes.settings.path : routes.dashboard.path, {
         replace: true,
       });
     } catch (err) {
