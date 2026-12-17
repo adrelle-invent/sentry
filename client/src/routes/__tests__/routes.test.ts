@@ -11,10 +11,7 @@ const ROUTE_MODULE_LOADERS: Record<string, () => Promise<{ default: unknown }>> 
   "/reports": () => import("@/pages/reports/Index"),
   "/settings": () => import("@/pages/settings/Index"),
   "/login": () => import("@/pages/auth/Login"),
-  "/signup": () => import("@/pages/auth/Signup"),
   "/verify-email": () => import("@/pages/auth/VerifyEmail"),
-  "/forgot-password": () => import("@/pages/auth/ForgotPassword"),
-  "/reset-password": () => import("@/pages/auth/ResetPassword"),
 };
 
 describe("Frontend routes", () => {

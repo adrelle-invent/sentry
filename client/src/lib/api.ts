@@ -1,4 +1,4 @@
-import { DEFAULT_BASE_URL as API_BASE_URL, fetchApi, http } from "./http";
+import { fetchApi, http } from "./http";
 import {
   getDummyLogs,
   getDummyLog,
@@ -290,7 +290,12 @@ export interface IncidentPage {
   recovery_checks: number;
 }
 
+export type SessionUser = Pick<WorkspaceUser, "id" | "workspace_id" | "email" | "role">;
+
 export const api = {
+  me: () => fetchApi<SessionUser>("/auth/me"),
+  verifyEmail: (token: string) =>
+    fetchApi<{ verified: boolean }>("/auth/verify-email", { method: "POST", body: { token } }),
   inbox: () => fetchApi<Inbox>("/notifications"),
   savePreferences: (body: Preferences) =>
     fetchApi<Preferences>("/notifications/preferences", { method: "PUT", body }),
@@ -463,27 +468,6 @@ export const api = {
     });
   },
 
-  subscribeToLogStream: (
-    onMessage: (data: Record<string, unknown>) => void,
-    onError?: (err: Event) => void,
-  ): (() => void) => {
-    if (isDemoMode || typeof EventSource === "undefined" || !API_BASE_URL) {
-      return () => {};
-    }
-    const source = new EventSource(`${API_BASE_URL}/events/stream`);
-    source.onmessage = (event) => {
-      try {
-        onMessage(JSON.parse(event.data));
-      } catch {
-        onMessage({ raw: event.data });
-      }
-    };
-    if (onError) {
-      source.onerror = onError;
-    }
-    return () => source.close();
-  },
-
   listServices: (workspaceId: string) =>
     fetchApi<Service[]>("/services", { params: { workspace_id: workspaceId } }),
   createService: (
@@ -523,14 +507,14 @@ export const api = {
       params: { workspace_id: workspaceId },
     }),
   createUser: (
-    body: Omit<WorkspaceUser, "id" | "created_at" | "is_active"> & {
+    body: Omit<WorkspaceUser, "id" | "created_at" | "is_active" | "email_verified_at"> & {
       password: string;
       is_active?: boolean;
     },
   ) => fetchApi<WorkspaceUser>("/users", { method: "POST", body }),
   updateUser: (
     id: string,
-    body: Partial<Omit<WorkspaceUser, "id" | "workspace_id" | "created_at">>,
+    body: Partial<Omit<WorkspaceUser, "id" | "workspace_id" | "created_at" | "email_verified_at">> & { password?: string },
   ) => fetchApi<WorkspaceUser>(`/users/${id}`, { method: "PATCH", body }),
   deleteUser: (id: string) =>
     fetchApi<void>(`/users/${id}`, { method: "DELETE" }),
@@ -559,6 +543,7 @@ export interface AccessKey extends WorkspaceRecord {
 }
 
 export interface WorkspaceUser extends WorkspaceRecord {
+  email_verified_at: string | null;
   email: string;
   first_name: string;
   last_name: string;

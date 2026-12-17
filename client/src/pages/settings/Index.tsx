@@ -1,3 +1,4 @@
+import { useSession } from "@/lib/session";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { routes } from "@/routes/manifest";
@@ -96,8 +97,8 @@ function Row({
   subtitle: string;
   active: boolean;
   children: ReactNode;
-  edit: () => void;
-  remove: () => void;
+  edit?: () => void;
+  remove?: () => void;
   revoke?: boolean;
   initials?: string;
 }) {
@@ -128,28 +129,29 @@ function Row({
         </span>
       </div>
       <div className="flex items-center gap-1">
-        <button
+        {edit && <button
           aria-label={`Edit ${title}`}
           className="button button-outline button-sm"
           onClick={edit}
         >
           <Pencil size={13} />
           {revoke ? "Edit access" : "Edit"}
-        </button>
-        <button
+        </button>}
+        {remove && <button
           aria-label={`${revoke ? "Revoke" : "Delete"} ${title}`}
           className="button button-ghost button-sm text-danger"
           onClick={remove}
         >
           <Trash2 size={14} />
           {revoke ? "Revoke" : "Delete"}
-        </button>
+        </button>}
       </div>
     </div>
   );
 }
 
 function Fields({ editor, services }: { editor: Editor; services: Service[] }) {
+  const actor = useSession();
   if (editor.kind === "key") {
     const key = editor.item;
     return (
@@ -285,26 +287,19 @@ function Fields({ editor, services }: { editor: Editor; services: Service[] }) {
           defaultValue={user?.email}
         />
       </label>
-      {!user && (
-        <label className="form-group">
-          <span className="form-label">Password</span>
-          <input
-            name="password"
-            type="password"
-            autoComplete="new-password"
-            required
-            minLength={6}
-            maxLength={128}
-            className="form-input"
-            placeholder="At least 6 characters"
-          />
-        </label>
-      )}
+      <label className="form-group">
+        <span className="form-label">{user ? "Reset password (optional)" : "Password"}</span>
+        <input name="password" type="password" autoComplete="new-password"
+          required={!user} minLength={12} maxLength={128} className="form-input"
+          placeholder={user ? "Leave blank to keep current password" : "At least 12 characters"} />
+        {user && <span className="card-description">A new password signs this user out of all sessions.</span>}
+      </label>
       <label className="form-group">
         <span className="form-label">Role</span>
         <select
           name="role"
           className="form-select"
+          disabled={actor?.role !== "owner" || actor?.id === user?.id}
           defaultValue={user?.role ?? "member"}
         >
           {["member", "admin", "owner"].map((role) => (
@@ -316,6 +311,7 @@ function Fields({ editor, services }: { editor: Editor; services: Service[] }) {
         <input
           name="active"
           type="checkbox"
+          disabled={actor?.id === user?.id}
           defaultChecked={user?.is_active ?? true}
         />
         Active user
@@ -325,6 +321,7 @@ function Fields({ editor, services }: { editor: Editor; services: Service[] }) {
 }
 
 export default function WorkspaceSettings() {
+  const actor = useSession();
   const [workspace, setWorkspace] = useState("");
   const [services, setServices] = useState<Service[]>([]);
   const [keys, setKeys] = useState<AccessKey[]>([]);
@@ -411,16 +408,22 @@ export default function WorkspaceSettings() {
             first_name: field("first_name"),
             last_name: field("last_name"),
             email: field("email"),
-            role: field("role") as WorkspaceUser["role"],
-            is_active: active,
+            role: (field("role") || user?.role || "member") as WorkspaceUser["role"],
+            is_active: actor?.id === user?.id ? true : active,
           };
+          const password = String(form.get("password") ?? "");
           const saved = user
-            ? await api.updateUser(user.id, body)
+            ? await api.updateUser(user.id, password ? { ...body, password } : body)
             : await api.createUser({
                 ...body,
-                password: String(form.get("password")),
+                password,
                 workspace_id: workspace,
               });
+          if (user && user.id === actor?.id && (password || user.email !== saved.email)) {
+            sessionStorage.removeItem("access_token");
+            window.dispatchEvent(new Event("session-expired"));
+            return;
+          }
           setUsers((prev) =>
             user
               ? prev.map((u) => (u.id === saved.id ? saved : u))
@@ -565,7 +568,7 @@ export default function WorkspaceSettings() {
         icon={Users}
         tint="icon-box-emerald"
         title="Workspace users"
-        description="Manage user profiles, roles and account status."
+        description="New accounts and changed addresses require verification. Find the link in the API log."
         count={users.length}
         add="Add user"
         onAdd={() => setAction({ kind: "user" })}
@@ -577,10 +580,13 @@ export default function WorkspaceSettings() {
             initials={u.first_name[0] + u.last_name[0]}
             subtitle={u.email}
             active={u.is_active}
-            edit={() => setAction({ kind: "user", item: u })}
-            remove={() => setAction({ kind: "user", item: u, remove: true })}
+            edit={actor?.role === "owner" || u.role === "member" ? () => setAction({ kind: "user", item: u }) : undefined}
+            remove={actor?.id !== u.id && (actor?.role === "owner" || u.role === "member") ? () => setAction({ kind: "user", item: u, remove: true }) : undefined}
           >
             <span className="badge badge-neutral capitalize">{u.role}</span>
+            <span className={u.email_verified_at ? "badge badge-success" : "badge badge-warning"}>
+              {u.email_verified_at ? "Verified" : "Unverified"}
+            </span>
           </Row>
         ))}
       </Section>

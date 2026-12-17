@@ -31,7 +31,9 @@ export default function Login() {
         const result = await api.login(email, password);
         sessionStorage.setItem("access_token", result.access_token);
       }
-      navigate(location.state?.alerts ? routes.alerts.path : location.state?.settings ? routes.settings.path : routes.dashboard.path, {
+      const destination = location.state?.from;
+      navigate(typeof destination === "string" && destination.startsWith("/") && !destination.startsWith("//")
+        ? destination : routes.dashboard.path, {
         replace: true,
       });
     } catch (err) {
@@ -96,6 +98,8 @@ export default function Login() {
                 />
               </div>
 
+              {location.state?.expired && !error && <p role="status">Your session ended. Please sign in again.</p>}
+              {!isDemoMode && <p className="card-description">For an account or password reset, contact your workspace administrator.</p>}
               {error && <p className="form-error" role="alert">{error}</p>}
               <button
                 type="submit"

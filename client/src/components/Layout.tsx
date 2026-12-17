@@ -1,3 +1,4 @@
+import { canManage, useSession } from "@/lib/session";
 import { useState, useEffect } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { routes } from "@/routes/manifest";
@@ -28,6 +29,7 @@ const NAV_ITEMS = [
 ];
 
 export default function Layout() {
+  const user = useSession();
   const [isDark, setIsDark] = useState(() => {
     return (
       document.documentElement.classList.contains("dark") ||
@@ -60,7 +62,7 @@ export default function Layout() {
           <div className="sidebar-content">
             <nav aria-label="Primary navigation">
               <ul className="sidebar-menu">
-                {NAV_ITEMS.map(({ to, label, Icon, end }) => (
+                {NAV_ITEMS.filter(({ to }) => to !== routes.settings.path || canManage(user)).map(({ to, label, Icon, end }) => (
                   <li key={to}>
                     <NavLink
                       to={to}
@@ -104,22 +106,19 @@ export default function Layout() {
       {/* Main content */}
       <div className="app-shell-main">
         <header className="app-shell-header justify-end" role="banner">
-          {!isDemoMode && (
-            sessionStorage.getItem("access_token") ? (
+          {user && (
+            <>
+              <span className="mr-3 truncate text-sm">{user.email} · {user.role}</span>
               <button
                 className="button button-outline button-sm mr-3"
                 onClick={() => {
                   sessionStorage.removeItem("access_token");
-                  window.location.replace(routes.login.path);
+                  window.location.replace(import.meta.env.BASE_URL + "login");
                 }}
               >
                 Sign out
               </button>
-            ) : (
-              <NavLink to={routes.login.path} className="button button-outline button-sm mr-3">
-                Sign in
-              </NavLink>
-            )
+            </>
           )}
           {isDemoMode && (
             <span className="badge badge-warning badge-mono text-[10px] mr-3">

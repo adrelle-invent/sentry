@@ -1,3 +1,4 @@
+import ConsoleGate from "@/components/ConsoleGate";
 import { lazy, Suspense } from "react";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { routes } from "./manifest";
@@ -14,10 +15,7 @@ const ReportsList = lazy(() => import("@/pages/reports/Index"));
 const WorkspaceSettings = lazy(() => import("@/pages/settings/Index"));
 const Welcome = lazy(() => import("@/pages/welcome/Index"));
 const Login = lazy(() => import("@/pages/auth/Login"));
-const Signup = lazy(() => import("@/pages/auth/Signup"));
 const VerifyEmail = lazy(() => import("@/pages/auth/VerifyEmail"));
-const ForgotPassword = lazy(() => import("@/pages/auth/ForgotPassword"));
-const ResetPassword = lazy(() => import("@/pages/auth/ResetPassword"));
 
 const LoadingFallback = () => (
   <div className="flex h-64 w-full items-center justify-center">
@@ -44,14 +42,6 @@ const router = createBrowserRouter(
       ),
     },
     {
-      path: routes.signup.path,
-      element: (
-        <Suspense fallback={<LoadingFallback />}>
-          <Signup />
-        </Suspense>
-      ),
-    },
-    {
       path: routes.verifyEmail.path,
       element: (
         <Suspense fallback={<LoadingFallback />}>
@@ -60,23 +50,7 @@ const router = createBrowserRouter(
       ),
     },
     {
-      path: routes.forgotPassword.path,
-      element: (
-        <Suspense fallback={<LoadingFallback />}>
-          <ForgotPassword />
-        </Suspense>
-      ),
-    },
-    {
-      path: routes.resetPassword.path,
-      element: (
-        <Suspense fallback={<LoadingFallback />}>
-          <ResetPassword />
-        </Suspense>
-      ),
-    },
-    {
-      element: <Layout />,
+      element: <ConsoleGate><Layout /></ConsoleGate>,
       children: [
         {
           path: routes.dashboard.path,

@@ -99,6 +99,13 @@ http.interceptors.response.use(
   (response) => response,
   (error: unknown) => {
     if (axios.isAxiosError(error)) {
+      const token = typeof window === "undefined" ? null : window.sessionStorage.getItem("access_token");
+      if (error.response?.status === 401 && token &&
+          error.config?.headers.Authorization === `Bearer ${token}` &&
+          !error.config.url?.startsWith("/auth/login")) {
+        window.sessionStorage.removeItem("access_token");
+        window.dispatchEvent(new Event("session-expired"));
+      }
       return Promise.reject(normalizeAxiosError(error));
     }
     return Promise.reject(error);

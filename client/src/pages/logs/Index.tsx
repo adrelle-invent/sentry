@@ -1,3 +1,4 @@
+import { canManage, useSession } from "@/lib/session";
 import { useCallback, useEffect, useState } from "react";
 import { api, isDemoMode } from "@/lib/api";
 import type { Log } from "@/lib/api";
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 
 export default function LogsExplorer() {
+  const user = useSession();
   const [logs, setLogs] = useState<Log[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedLog, setSelectedLog] = useState<Log | null>(null);
@@ -401,14 +403,14 @@ export default function LogsExplorer() {
               >
                 Close
               </button>
-              <button
+              {(isDemoMode || canManage(user)) && <button
                 onClick={() => handleDelete(selectedLog.id)}
                 className="button bg-rose-500 hover:bg-rose-600 border-none text-white cursor-pointer flex items-center gap-1"
                 type="button"
               >
                 <Trash2 className="h-4 w-4" />
                 <span>Delete Log</span>
-              </button>
+              </button>}
             </div>
           </div>
         </div>
