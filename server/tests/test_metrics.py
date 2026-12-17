@@ -5,6 +5,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from modules.telemetry.router import reliability
 from modules.telemetry.schemas.event import EventCreate
 from modules.telemetry.services.metrics import (
     BURN_WINDOWS,
@@ -142,3 +143,9 @@ def test_latency_burn_and_missing_traffic():
     assert signal["rates"]["5"] is None and signal["state"] == "unknown"
     windows[5] = windows[60]
     assert burn_signal(windows, latency=True)["state"] == "critical"
+
+
+def test_error_free_rate():
+    assert reliability(0, 0)["percent"] is None
+    assert reliability(0, 0)["meets_target"] is None
+    assert reliability(100, 1)["percent"] == 99

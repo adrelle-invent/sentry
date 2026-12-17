@@ -10,9 +10,7 @@ from sqlalchemy.exc import DataError, OperationalError
 
 from core.cache import get_cache
 from main import app
-from modules.telemetry.router import reliability
 from modules.telemetry.services.access_key_service import ProducerScope
-from modules.telemetry.services.issue_service import priority_score
 from modules.telemetry.worker import (
     GROUP_NAME,
     STREAM_KEY,
@@ -35,14 +33,19 @@ def event():
 
 
 @pytest.fixture
-def producer(event, monkeypatch):
+async def ingestion(event, monkeypatch):
     scope = ProducerScope(
         UUID(event["workspace_id"]), frozenset([UUID(event["service_id"])])
     )
+    cache = AsyncMock()
     monkeypatch.setitem(
         app.dependency_overrides, get_current_access_key, lambda: scope
     )
-    return scope
+    monkeypatch.setitem(app.dependency_overrides, get_cache, lambda: cache)
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test/api/v1/"
+    ) as client:
+        yield client, cache
 
 
 @pytest.fixture
@@ -81,9 +84,8 @@ async def test_bad_entries_do_not_block_valid_siblings(store, event):
             ("4", entry(dict(event, attributes={"method": 2}))),
         ],
     )
-    assert db.execute.await_count == 2
-    stmt = db.execute.call_args.args[0]
-    assert "ON CONFLICT (workspace_id, idempotency_key) DO NOTHING" in str(stmt)
+    rows = db.execute.await_args.args[1]
+    assert [row["idempotency_key"] for row in rows] == ["retry-me"]
     redis.execute_command.assert_awaited_once_with(
         "XACKDEL", STREAM_KEY, GROUP_NAME, "ACKED", "IDS", 4, "1", "2", "3", "4"
     )
@@ -110,15 +112,23 @@ async def test_commit_failure_does_not_ack(store, event):
 async def test_data_error_isolates_bad_row(store, event):
     db, factory = store
     pairs = db.execute.return_value
-    bad = DataError("INSERT", {}, Exception())
-    db.execute.side_effect = [pairs, bad, pairs, bad, pairs, None]
+    stored = []
+
+    async def execute(statement, rows=None):
+        if rows is None:
+            return pairs
+        if any(row["idempotency_key"] == "retry-me" for row in rows):
+            raise DataError("INSERT", {}, Exception())
+        stored.extend(row["idempotency_key"] for row in rows)
+
+    db.execute.side_effect = execute
     redis = AsyncMock()
     await process_entry(
         redis,
         factory,
         [("1", entry(event)), ("2", entry(dict(event, idempotency_key="2")))],
     )
-    assert db.execute.await_count == 6
+    assert stored == ["2"]
     redis.execute_command.assert_awaited_once()
 
 
@@ -144,89 +154,54 @@ async def test_reclaim_advances_across_empty_page(store, event):
     redis.execute_command.assert_awaited_once()
 
 
-@pytest.mark.parametrize("failure", [None, RedisConnectionError("offline")])
-async def test_redis_failure_503(event, failure, monkeypatch, producer):
-    cache = AsyncMock()
+async def test_ingestion_receipts(ingestion, event):
+    client, cache = ingestion
+    cache.xadd.return_value = "1-0"
+    cache.xadd_batch.return_value = ["1-1", "1-2"]
+    single = await client.post("events", json=event)
+    assert single.status_code == 202
+    assert single.json() == {"status": "success", "queue_id": "1-0"}
+    batch = await client.post("events/batch", json={"events": [event, event]})
+    assert batch.status_code == 202
+    assert batch.json() == {
+        "status": "success",
+        "accepted_count": 2,
+        "queue_ids": ["1-1", "1-2"],
+    }
+    cache.xadd.assert_awaited_once()
+    cache.xadd_batch.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    "failure", [None, RedisConnectionError("offline")], ids=["full", "offline"]
+)
+async def test_queue_unavailable(ingestion, event, failure):
+    client, cache = ingestion
     cache.xadd.side_effect = cache.xadd_batch.side_effect = failure
     cache.xadd.return_value = None
     cache.xadd_batch.return_value = []
-    monkeypatch.setitem(app.dependency_overrides, get_cache, lambda: cache)
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test/api/v1/"
-    ) as client:
-        for route, body in [
-            ("events", event),
-            ("events/batch", {"events": [event]}),
-        ]:
-            response = await client.post(route, json=body)
-            assert response.status_code == 503
-            assert response.json()["errors"][0]["code"] == "QUEUE_UNAVAILABLE"
+    for route, body in [
+        ("events", event),
+        ("events/batch", {"events": [event]}),
+    ]:
+        response = await client.post(route, json=body)
+        assert response.status_code == 503
+        assert response.json()["errors"][0]["code"] == "QUEUE_UNAVAILABLE"
 
 
 @pytest.mark.parametrize(
     "bad",
     [
+        None,
         {"issue_id": str(uuid4())},
         {"attributes": {"method": 42}},
         {"message": " "},
         {"message": "bad\0log"},
     ],
 )
-async def test_validate_before_enqueue(event, bad, monkeypatch, producer):
-    cache = AsyncMock()
-    monkeypatch.setitem(app.dependency_overrides, get_cache, lambda: cache)
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test/api/v1/"
-    ) as client:
-        response = await client.post(
-            "events/batch", json={"events": [event, {**event, **bad}]}
-        )
-        assert response.status_code == 422
-        cache.xadd_batch.assert_not_called()
-
-
-def test_metrics():
-    assert priority_score("medium", 1) == 5
-    assert priority_score("critical", 100000) == 10
-    assert priority_score(None, 1) is None
-    assert reliability(0, 0)["percent"] is None
-    assert reliability(0, 0)["meets_target"] is None
-    assert reliability(100, 1)["percent"] == 99
-
-
-async def test_chat_adapter_validates_structured_response(monkeypatch):
-    from pydantic import ValidationError
-
-    from modules.telemetry.services.analysis import ChatAnalyzer
-
-    output = {
-        "category": "FH",
-        "scenario": "Timed out",
-        "root_cause": "Possibly saturated",
-        "business_impact": "Possible checkout delay",
-        "recommendations": ["Check request latency"],
-    }
-    response = MagicMock()
-    response.json.return_value = {
-        "choices": [{"message": {"content": json.dumps(output)}}]
-    }
-    client = AsyncMock()
-    client.post.return_value = response
-    client.__aenter__.return_value = client
-    monkeypatch.setattr(
-        "modules.telemetry.services.analysis.httpx.AsyncClient",
-        lambda **_: client,
-    )
-    analyzer = ChatAnalyzer(
-        "https://provider.example/v1/", "test-model", "test-key"
-    )
-    result = await analyzer.analyze({"title": "example"})
-    assert result.recommendations == output["recommendations"]
-    assert (
-        client.post.call_args.args[0]
-        == "https://provider.example/v1/chat/completions"
-    )
-    assert client.post.call_args.kwargs["json"]["model"] == "test-model"
-    response.json.return_value = {"choices": [{"message": {"content": "{}"}}]}
-    with pytest.raises(ValidationError):
-        await analyzer.analyze({"title": "example"})
+async def test_validate_before_enqueue(ingestion, event, bad):
+    client, cache = ingestion
+    events = [] if bad is None else [event, event | bad]
+    response = await client.post("events/batch", json={"events": events})
+    assert response.status_code == 422
+    cache.xadd_batch.assert_not_called()

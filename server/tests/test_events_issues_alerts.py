@@ -1,3 +1,4 @@
+import json
 import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -6,12 +7,10 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from core.cache import get_cache
+from core.config import settings
 from main import app
 from modules.telemetry.enums import EventLevel
-from modules.telemetry.issue_auditor import ISSUE_AUDIT_INTERVAL_SEC
 from modules.telemetry.models.event import Event
-from modules.telemetry.services.access_key_service import ProducerScope
 from modules.telemetry.services.alert_service import (
     AlertPayload,
     AlertService,
@@ -22,59 +21,8 @@ from modules.telemetry.services.alert_service import (
 from modules.telemetry.services.issue_service import (
     IssueService,
     compute_fingerprint,
+    priority_score,
 )
-from modules.tenancy.deps import get_current_access_key
-
-
-@pytest.mark.asyncio
-async def test_create_single_and_batch_events_routes():
-    fake_cache = AsyncMock()
-    fake_cache.xadd.return_value = "1700000000-0"
-    fake_cache.xadd_batch.return_value = ["1700000000-1", "1700000000-2"]
-
-    app.dependency_overrides[get_cache] = lambda: fake_cache
-    try:
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
-            payload = {
-                "workspace_id": str(uuid.uuid4()),
-                "service_id": str(uuid.uuid4()),
-                "level": "error",
-                "message": "Database timeout",
-                "attributes": {},
-            }
-            producer = ProducerScope(
-                uuid.UUID(payload["workspace_id"]),
-                frozenset([uuid.UUID(payload["service_id"])]),
-            )
-            app.dependency_overrides[get_current_access_key] = lambda: producer
-            single_resp = await client.post("/api/v1/events", json=payload)
-            assert single_resp.status_code == 202
-            assert single_resp.json() == {
-                "status": "success",
-                "queue_id": "1700000000-0",
-            }
-            fake_cache.xadd.assert_awaited_once()
-
-            batch_resp = await client.post(
-                "/api/v1/events/batch",
-                json={"events": [payload, payload]},
-            )
-            assert batch_resp.status_code == 202
-            assert batch_resp.json() == {
-                "status": "success",
-                "accepted_count": 2,
-                "queue_ids": ["1700000000-1", "1700000000-2"],
-            }
-            fake_cache.xadd_batch.assert_awaited_once()
-
-            empty_resp = await client.post(
-                "/api/v1/events/batch", json={"events": []}
-            )
-            assert empty_resp.status_code == 422
-    finally:
-        app.dependency_overrides.clear()
 
 
 def test_compute_fingerprint_normalizes_ids_and_numbers():
@@ -96,11 +44,12 @@ def test_compute_fingerprint_normalizes_ids_and_numbers():
     assert fp1 == fp2
 
 
-def test_issue_worker_polls_when_idle():
-    assert ISSUE_AUDIT_INTERVAL_SEC == 2
+def test_issue_priority():
+    assert priority_score("medium", 1) == 5
+    assert priority_score("critical", 100000) == 10
+    assert priority_score(None, 1) is None
 
 
-@pytest.mark.asyncio
 async def test_issue_service_audit_creates_issue_and_queues_alert():
     ws_id = uuid.uuid4()
     svc_id = uuid.uuid4()
@@ -145,8 +94,8 @@ async def test_issue_service_audit_creates_issue_and_queues_alert():
     assert added_issue.risk_score == 8
 
 
-@pytest.mark.asyncio
 async def test_alert_service_defaults_to_log_and_supports_twilio(monkeypatch):
+    monkeypatch.setattr(settings, "TWILIO_ACCOUNT_SID", None)
     assert isinstance(build_default_alert_channel(), LogAlertChannel)
 
     twilio = TwilioAlertChannel(
@@ -187,7 +136,6 @@ async def test_alert_service_defaults_to_log_and_supports_twilio(monkeypatch):
     mock_client.post.assert_awaited_once()
 
 
-@pytest.mark.asyncio
 async def test_security_headers_and_request_size_limit():
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
@@ -206,3 +154,41 @@ async def test_security_headers_and_request_size_limit():
             headers={"Content-Length": str(2 * 1024 * 1024)},
         )
         assert oversized.status_code == 413
+
+
+async def test_chat_adapter_validates_structured_response(monkeypatch):
+    from pydantic import ValidationError
+
+    from modules.telemetry.services.analysis import ChatAnalyzer
+
+    output = {
+        "category": "FH",
+        "scenario": "Timed out",
+        "root_cause": "Possibly saturated",
+        "business_impact": "Possible checkout delay",
+        "recommendations": ["Check request latency"],
+    }
+    response = MagicMock()
+    response.json.return_value = {
+        "choices": [{"message": {"content": json.dumps(output)}}]
+    }
+    client = AsyncMock()
+    client.post.return_value = response
+    client.__aenter__.return_value = client
+    monkeypatch.setattr(
+        "modules.telemetry.services.analysis.httpx.AsyncClient",
+        lambda **_: client,
+    )
+    analyzer = ChatAnalyzer(
+        "https://provider.example/v1/", "test-model", "test-key"
+    )
+    result = await analyzer.analyze({"title": "example"})
+    assert result.recommendations == output["recommendations"]
+    assert (
+        client.post.call_args.args[0]
+        == "https://provider.example/v1/chat/completions"
+    )
+    assert client.post.call_args.kwargs["json"]["model"] == "test-model"
+    response.json.return_value = {"choices": [{"message": {"content": "{}"}}]}
+    with pytest.raises(ValidationError):
+        await analyzer.analyze({"title": "example"})

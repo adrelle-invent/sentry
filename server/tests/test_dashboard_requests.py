@@ -22,14 +22,11 @@ async def dashboard(monkeypatch):
     db.begin = MagicMock(return_value=AsyncMock())
     result = MagicMock()
     db.execute.return_value = result
-    app.dependency_overrides[get_db] = lambda: db
-    try:
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test/api/v1/"
-        ) as client:
-            yield client, db, result
-    finally:
-        app.dependency_overrides.pop(get_db)
+    monkeypatch.setitem(app.dependency_overrides, get_db, lambda: db)
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test/api/v1/"
+    ) as client:
+        yield client, db, result
 
 
 async def test_audit_list_and_pdf(dashboard):
