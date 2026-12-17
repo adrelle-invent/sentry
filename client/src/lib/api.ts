@@ -265,10 +265,14 @@ export interface IncidentPage {
   recovery_checks: number;
 }
 
-export type SessionUser = Pick<WorkspaceUser, "id" | "workspace_id" | "email" | "role">;
+export type SessionUser = Pick<WorkspaceUser, "id" | "workspace_id" | "email" | "role" | "first_name" | "last_name">;
 
 export const api = {
   me: () => fetchApi<SessionUser>("/auth/me"),
+  forgotPassword: (email: string) => fetchApi<{delivery:"log"|"email"}>("/auth/forgot-password", {method:"POST",body:{email}}),
+  resetPassword: (token:string, new_password:string) => fetchApi("/auth/reset-password",{method:"POST",body:{token,new_password}}),
+  changePassword: (current_password:string,new_password:string) => fetchApi("/auth/change-password",{method:"POST",body:{current_password,new_password}}),
+  updateProfile: (first_name:string,last_name:string) => fetchApi<SessionUser>("/auth/me",{method:"PATCH",body:{first_name,last_name}}),
   verifyEmail: (token: string) =>
     fetchApi<{ verified: boolean }>("/auth/verify-email", { method: "POST", body: { token } }),
   inbox: () => fetchApi<Inbox>("/notifications"),

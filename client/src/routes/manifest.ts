@@ -36,7 +36,7 @@ export const routes = {
     name: "auth.login",
     path: "/login",
   },
-  register: { name: "auth.register", path: "/register" },
+  resetPassword: { name: "auth.reset-password", path: "/reset-password" },
   forgotPassword: { name: "auth.forgot-password", path: "/forgot-password" },
   verifyEmail: {
     name: "auth.verify-email",

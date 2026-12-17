@@ -17,7 +17,7 @@ The API reads the active key, expiration and service assignments from PostgreSQL
 
 Apply `alembic upgrade head` before deploying the API and workers. Migration `396e92d05cf4` adds an account session version. Existing sessions must sign in again. The migration preserves existing verification timestamps. Set `FRONTEND_URL` to the browser-facing origin, defaulting to `http://localhost:3000`.
 
-Console accounts are administrator-created. Public signup and self-service password recovery are disabled. In live mode, the dashboard checks `GET /api/v1/auth/me` before rendering. Dashboard data, PDF exports, heartbeat streaming and the legacy trends alias require an active, verified workspace account. Only the two event submission endpoints accept service API keys. The welcome, login and verification pages remain public. `VITE_APP_ENV=demo` uses sample data without granting API access.
+Console accounts are administrator-created. Public signup is disabled. Password recovery uses a signed 30-minute link delivered through the local API log or SMTP outside local development. Password changes invalidate sessions and pending reset links. In live mode, the dashboard checks `GET /api/v1/auth/me` before rendering. Dashboard data, PDF exports, heartbeat streaming and the legacy trends alias require an active, verified workspace account. Only the two event submission endpoints accept service API keys. The welcome, login, recovery and verification pages remain public. `VITE_APP_ENV=demo` uses sample data without granting API access.
 
 | Role | Console permissions |
 | --- | --- |

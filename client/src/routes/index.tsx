@@ -22,7 +22,7 @@ const ReportsList = lazy(() => import("@/pages/reports/Index"));
 const WorkspaceSettings = lazy(() => import("@/pages/settings/Index"));
 const Welcome = lazy(() => import("@/pages/welcome/Index"));
 const Login = lazy(() => import("@/pages/auth/Login"));
-const AccountRequest = lazy(() => import("@/pages/auth/AccountRequest"));
+const Recovery = lazy(() => import("@/pages/auth/Recovery"));
 const VerifyEmail = lazy(() => import("@/pages/auth/VerifyEmail"));
 
 const LoadingFallback = () => <Loading label="Loading page…" variant="page" />;
@@ -78,20 +78,22 @@ const router = createBrowserRouter(
             </Suspense>
           ),
         },
-        ...[routes.register.path, routes.forgotPassword.path].map((path) => ({
-          path,
-          element: (
-            <Suspense
-              fallback={
-                <PublicShell>
-                  <Loading label="Loading page…" variant="auth" />
-                </PublicShell>
-              }
-            >
-              <AccountRequest />
-            </Suspense>
-          ),
-        })),
+        ...[routes.resetPassword.path, routes.forgotPassword.path].map(
+          (path) => ({
+            path,
+            element: (
+              <Suspense
+                fallback={
+                  <PublicShell>
+                    <Loading label="Loading page…" variant="auth" />
+                  </PublicShell>
+                }
+              >
+                <Recovery />
+              </Suspense>
+            ),
+          }),
+        ),
         {
           path: routes.verifyEmail.path,
           element: (

@@ -1,3 +1,4 @@
+import Settings from "@/pages/settings/Index";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
@@ -14,6 +15,8 @@ it.each(["member", "admin", "owner"] as const)(
     const user = {
       id: "u",
       email: "user@example.org",
+      first_name: "Sam",
+      last_name: "Lee",
       workspace_id: "w",
       role,
     };
@@ -24,7 +27,18 @@ it.each(["member", "admin", "owner"] as const)(
         </SessionContext.Provider>
       </MemoryRouter>,
     );
-    expect(html.includes('href="/settings"')).toBe(role !== "member");
+    expect(html).toContain('href="/settings"');
+    const settings = renderToStaticMarkup(
+      <SessionContext.Provider value={user}>
+        <MemoryRouter><Settings /></MemoryRouter>
+      </SessionContext.Provider>,
+    );
+    expect(settings.includes("Settings view")).toBe(role !== "member");
+    if (role === "member") {
+      expect(settings).toContain('name="current_password"');
+      expect(settings).toContain('value="Sam"');
+      expect(settings).not.toContain("Loading workspace");
+    }
     expect(html).toContain('href="/incidents"');
     expect(html).toContain('aria-label="Sign out"');
   },

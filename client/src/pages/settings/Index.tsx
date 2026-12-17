@@ -1,7 +1,8 @@
+import Account from "./Account";
 import PasswordInput from "@/components/PasswordInput";
 import Loading from "@/components/Loading";
 import PageHeader from "@/components/PageHeader";
-import { useSession } from "@/lib/session";
+import { canManage, useSession } from "@/lib/session";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Dialog } from "radix-ui";
 import {
@@ -130,22 +131,26 @@ function Row({
         </span>
       </div>
       <div className="flex items-center gap-1">
-        {edit && <button
-          aria-label={`Edit ${title}`}
-          className="button button-outline button-sm"
-          onClick={edit}
-        >
-          <Pencil size={13} />
-          {revoke ? "Edit access" : "Edit"}
-        </button>}
-        {remove && <button
-          aria-label={`${revoke ? "Revoke" : "Delete"} ${title}`}
-          className="button button-ghost button-sm text-danger"
-          onClick={remove}
-        >
-          <Trash2 size={14} />
-          {revoke ? "Revoke" : "Delete"}
-        </button>}
+        {edit && (
+          <button
+            aria-label={`Edit ${title}`}
+            className="button button-outline button-sm"
+            onClick={edit}
+          >
+            <Pencil size={13} />
+            {revoke ? "Edit access" : "Edit"}
+          </button>
+        )}
+        {remove && (
+          <button
+            aria-label={`${revoke ? "Revoke" : "Delete"} ${title}`}
+            className="button button-ghost button-sm text-danger"
+            onClick={remove}
+          >
+            <Trash2 size={14} />
+            {revoke ? "Revoke" : "Delete"}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -230,16 +235,26 @@ function Fields({ editor, services }: { editor: Editor; services: Service[] }) {
             ))}
           </select>
         </label>
-        <p className="card-description">Leave targets blank to use the 30-day defaults.</p>
+        <p className="card-description">
+          Leave targets blank to use the 30-day defaults.
+        </p>
         {(["success_target", "latency_target"] as const).map((key) => (
           <label key={key} className="form-group">
             <span className="form-label">
-              {key === "success_target" ? "Successful requests (%)" : "Requests within 500 ms (%)"}
+              {key === "success_target"
+                ? "Successful requests (%)"
+                : "Requests within 500 ms (%)"}
             </span>
-            <input className="form-input" name={key} type="number"
-              min="0.001" max="99.999" step="0.001"
+            <input
+              className="form-input"
+              name={key}
+              type="number"
+              min="0.001"
+              max="99.999"
+              step="0.001"
               placeholder={key === "success_target" ? "99.9" : "95"}
-              defaultValue={s?.[key] ?? ""} />
+              defaultValue={s?.[key] ?? ""}
+            />
           </label>
         ))}
         <label className="flex items-center gap-2">
@@ -289,11 +304,27 @@ function Fields({ editor, services }: { editor: Editor; services: Service[] }) {
         />
       </label>
       <div className="form-group">
-        <label htmlFor="member-password" className="form-label">{user ? "Reset password (optional)" : "Password"}</label>
-        <PasswordInput name="password" id="member-password" autoComplete="new-password"
-          required={!user} minLength={12} maxLength={128}
-          placeholder={user ? "Leave blank to keep current password" : "At least 12 characters"} />
-        {user && <span className="card-description">A new password signs this user out of all sessions.</span>}
+        <label htmlFor="member-password" className="form-label">
+          {user ? "Reset password (optional)" : "Password"}
+        </label>
+        <PasswordInput
+          name="password"
+          id="member-password"
+          autoComplete="new-password"
+          required={!user}
+          minLength={12}
+          maxLength={128}
+          placeholder={
+            user
+              ? "Leave blank to keep current password"
+              : "At least 12 characters"
+          }
+        />
+        {user && (
+          <span className="card-description">
+            A new password signs this user out of all sessions.
+          </span>
+        )}
       </div>
       <label className="form-group">
         <span className="form-label">Role</span>
@@ -321,7 +352,51 @@ function Fields({ editor, services }: { editor: Editor; services: Service[] }) {
   );
 }
 
-export default function WorkspaceSettings() {
+export default function Settings() {
+  const actor = useSession();
+  const [personal, setPersonal] = useState(false);
+  if (!actor) return null;
+  const admin = canManage(actor);
+  const account = !admin || personal;
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title="Settings"
+        description={
+          account
+            ? "Manage your profile and password."
+            : "Manage services, API access and workspace membership."
+        }
+      >
+        {admin && (
+          <div
+            className="segmented-switcher"
+            role="group"
+            aria-label="Settings view"
+          >
+            <button
+              className={account ? "segmented-tab" : "segmented-tab active"}
+              aria-pressed={!account}
+              onClick={() => setPersonal(false)}
+            >
+              Workspace
+            </button>
+            <button
+              className={account ? "segmented-tab active" : "segmented-tab"}
+              aria-pressed={account}
+              onClick={() => setPersonal(true)}
+            >
+              My account
+            </button>
+          </div>
+        )}
+      </PageHeader>
+      {account ? <Account user={actor} /> : <WorkspaceSettings />}
+    </div>
+  );
+}
+
+function WorkspaceSettings() {
   const actor = useSession();
   const [workspace, setWorkspace] = useState("");
   const [services, setServices] = useState<Service[]>([]);
@@ -385,8 +460,12 @@ export default function WorkspaceSettings() {
           const body = {
             name: field("name"),
             slug: field("slug") || undefined,
-            success_target: field("success_target") ? Number(field("success_target")) : null,
-            latency_target: field("latency_target") ? Number(field("latency_target")) : null,
+            success_target: field("success_target")
+              ? Number(field("success_target"))
+              : null,
+            latency_target: field("latency_target")
+              ? Number(field("latency_target"))
+              : null,
             environment: field("environment") as Service["environment"],
             status: active ? ("active" as const) : ("inactive" as const),
           };
@@ -409,18 +488,27 @@ export default function WorkspaceSettings() {
             first_name: field("first_name"),
             last_name: field("last_name"),
             email: field("email"),
-            role: (field("role") || user?.role || "member") as WorkspaceUser["role"],
+            role: (field("role") ||
+              user?.role ||
+              "member") as WorkspaceUser["role"],
             is_active: actor?.id === user?.id ? true : active,
           };
           const password = String(form.get("password") ?? "");
           const saved = user
-            ? await api.updateUser(user.id, password ? { ...body, password } : body)
+            ? await api.updateUser(
+                user.id,
+                password ? { ...body, password } : body,
+              )
             : await api.createUser({
                 ...body,
                 password,
                 workspace_id: workspace,
               });
-          if (user && user.id === actor?.id && (password || user.email !== saved.email)) {
+          if (
+            user &&
+            user.id === actor?.id &&
+            (password || user.email !== saved.email)
+          ) {
             sessionStorage.removeItem("access_token");
             window.dispatchEvent(new Event("session-expired"));
             return;
@@ -459,13 +547,19 @@ export default function WorkspaceSettings() {
     }
   }
 
-  if (!workspace && !error) return <Loading variant="page" label="Loading workspace…" />;
+  if (!workspace && !error)
+    return <Loading variant="page" label="Loading workspace…" />;
   if (!workspace)
     return (
       <p role="alert" className="card-well">
         {error}
         {error && (
-          <button className="button button-outline ml-3" onClick={() => window.location.reload()}>Retry</button>
+          <button
+            className="button button-outline ml-3"
+            onClick={() => window.location.reload()}
+          >
+            Retry
+          </button>
         )}
       </p>
     );
@@ -487,7 +581,6 @@ export default function WorkspaceSettings() {
   const title = action ? `${verb} ${labels[action.kind]}` : "";
   return (
     <div className="space-y-5">
-      <PageHeader title="Workspace settings" description={<> Manage telemetry sources, API access and workspace membership. </>} />
       <Section
         icon={Server}
         tint=""
@@ -511,9 +604,7 @@ export default function WorkspaceSettings() {
             >
               {s.environment}
             </span>
-            <span className="text-neutral-foreground">
-              {keyCount(s.id)}
-            </span>
+            <span className="text-neutral-foreground">{keyCount(s.id)}</span>
           </Row>
         ))}
       </Section>
@@ -573,11 +664,26 @@ export default function WorkspaceSettings() {
             initials={u.first_name[0] + u.last_name[0]}
             subtitle={u.email}
             active={u.is_active}
-            edit={actor?.role === "owner" || u.role === "member" ? () => setAction({ kind: "user", item: u }) : undefined}
-            remove={actor?.id !== u.id && (actor?.role === "owner" || u.role === "member") ? () => setAction({ kind: "user", item: u, remove: true }) : undefined}
+            edit={
+              actor?.role === "owner" || u.role === "member"
+                ? () => setAction({ kind: "user", item: u })
+                : undefined
+            }
+            remove={
+              actor?.id !== u.id &&
+              (actor?.role === "owner" || u.role === "member")
+                ? () => setAction({ kind: "user", item: u, remove: true })
+                : undefined
+            }
           >
             <span className="badge badge-neutral capitalize">{u.role}</span>
-            <span className={u.email_verified_at ? "badge badge-success" : "badge badge-warning"}>
+            <span
+              className={
+                u.email_verified_at
+                  ? "badge badge-success"
+                  : "badge badge-warning"
+              }
+            >
               {u.email_verified_at ? "Verified" : "Unverified"}
             </span>
           </Row>

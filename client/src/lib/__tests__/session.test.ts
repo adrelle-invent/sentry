@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 it("limits management to owners and administrators", () => {
-  const user = { id: "member", workspace_id: "workspace", email: "a@example.org" };
+  const user = { id: "member", workspace_id: "workspace", email: "a@example.org", first_name: "Sam", last_name: "Lee" };
   expect(canManage(null)).toBe(false);
   expect(canManage({ ...user, role: "member" })).toBe(false);
   expect(canManage({ ...user, role: "admin" })).toBe(true);
@@ -46,4 +46,18 @@ it("expires the matching session on 401 and ignores stale failures", async () =>
   await expect(reject("second")).rejects.toMatchObject({ status: 401 });
   expect(removeItem).toHaveBeenCalledWith("access_token");
   expect(dispatchEvent).toHaveBeenCalledTimes(1);
+});
+
+it("submits account recovery and personal changes through separate endpoints", async () => {
+  const request = vi.spyOn(http, "request").mockResolvedValue({ data: {} });
+  await api.forgotPassword("sam@example.org");
+  await api.resetPassword("token", "fresh password");
+  await api.changePassword("current password", "fresh password");
+  await api.updateProfile("Sam", "Lee");
+  expect(request.mock.calls.map(([config]) => [config.method, config.url, config.data])).toEqual([
+    ["POST", "/auth/forgot-password", { email: "sam@example.org" }],
+    ["POST", "/auth/reset-password", { token: "token", new_password: "fresh password" }],
+    ["POST", "/auth/change-password", { current_password: "current password", new_password: "fresh password" }],
+    ["PATCH", "/auth/me", { first_name: "Sam", last_name: "Lee" }],
+  ]);
 });

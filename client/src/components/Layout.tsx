@@ -15,7 +15,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { canManage, useSession } from "@/lib/session";
+import { useSession } from "@/lib/session";
 import { isDemoMode } from "@/lib/api";
 import { routes } from "@/routes/manifest";
 import AppLogo from "./AppLogo";
@@ -88,7 +88,7 @@ function Navigation({
                 .filter(
                   (item) =>
                     item.group === group &&
-                    (item.to !== routes.settings.path || canManage(user)),
+                    (item.to !== routes.settings.path || !isDemoMode),
                 )
                 .map(({ to, label, Icon }) => (
                   <li key={to}>

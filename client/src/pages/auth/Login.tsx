@@ -102,6 +102,11 @@ export default function Login() {
                   />
                 </div>
 
+                {location.state?.passwordChanged && !error && (
+                  <p role="status">
+                    Password updated. Sign in with your new password.
+                  </p>
+                )}
                 {location.state?.expired && !error && (
                   <p role="status">Your session ended. Please sign in again.</p>
                 )}
@@ -119,18 +124,6 @@ export default function Login() {
                 </button>
               </div>
             </form>
-            {!isDemoMode && (
-              <p className="text-center text-sm text-neutral-foreground border-t py-4">
-                Need an account?{" "}
-                <Link
-                  className="font-medium text-primary hover:underline"
-                  to={routes.register.path}
-                  state={{ from: location.state?.from }}
-                >
-                  Register
-                </Link>
-              </p>
-            )}
           </div>
         </div>
       </div>
