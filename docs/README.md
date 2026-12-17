@@ -22,5 +22,3 @@ Start with the [quickstart](../README.md#quickstart) to run the console and crea
 | [Benchmarks](TELEMETRY-BENCHMARK.md) | Baseline, capacity, crash recovery and counter contention |
 | [Deployment](DEPLOYMENT-RUNBOOK.md) | CI, Pages, manual deployment and rollback |
 | [Roadmap](RELIABILITY-ROADMAP.md) | Learning objectives, completed phases and future experiments |
-
-[Archived design notes](archive/README.md) preserve earlier proposals. Use the guides above for current behavior.
