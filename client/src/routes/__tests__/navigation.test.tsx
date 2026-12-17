@@ -62,6 +62,11 @@ it.each([
   );
   expect(html).toContain('href="' + path + '"');
   expect(html).toContain('href="#workflow"');
+  expect(html).toContain('id="preview"');
+  expect(html).toContain("Sample data");
+  expect(html).toContain("checkout-api");
+  expect(html).toContain("108.9%");
+  expect(html).not.toContain('href="/reports"');
 });
 
 it("opens the issue filters from a dashboard link", () => {

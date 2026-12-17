@@ -27,13 +27,11 @@ export default function Loading({
       <span className="sr-only">{label}</span>
       <div aria-hidden="true" className="space-y-5 motion-safe:animate-pulse">
         {variant === "welcome" && (
-          <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-8 lg:grid-cols-2 lg:py-24 items-center">
-            <div className="space-y-6">
-              <Block size="h-4 w-48" />
-              <Block size="h-28 w-full" />
-              <Block size="h-16 w-4/5" />
-              <Block size="h-10 w-40" />
-            </div>
+          <div className="mx-auto max-w-6xl px-4 py-12 space-y-6">
+            <Block size="h-4 w-48 mx-auto" />
+            <Block size="h-28 w-full max-w-xl mx-auto" />
+            <Block size="h-16 w-4/5 max-w-lg mx-auto" />
+            <Block size="h-10 w-64 mx-auto" />
             <Block size="h-96 w-full" />
           </div>
         )}
