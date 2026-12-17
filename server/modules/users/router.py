@@ -45,8 +45,6 @@ class UserCreate(BaseModel):
 
 class UserUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    password: SecretStr | None = Field(None, min_length=12, max_length=128)
-    email: EmailStr | None = None
     first_name: Name | None = None
     last_name: Name | None = None
     role: UserRole | None = None
@@ -142,19 +140,8 @@ async def update_user(
     for field, value in body.model_dump(exclude_unset=True).items():
         if value is None:
             raise HTTPException(422, f"{field} cannot be null")
-        if field == "password":
-            value = await run_in_threadpool(
-                get_password_hash, value.get_secret_value()
-            )
-        if field in (
-            "password",
-            "email",
-            "role",
-            "is_active",
-        ) and value != getattr(user, field):
+        if field in ("role", "is_active") and value != getattr(user, field):
             changed = True
-        if field == "email" and value != user.email:
-            user.email_verified_at = None
         setattr(user, field, value)
     if changed:
         user.session_version += 1

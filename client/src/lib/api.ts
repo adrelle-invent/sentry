@@ -466,7 +466,7 @@ export const api = {
   ) => fetchApi<WorkspaceUser>("/users", { method: "POST", body }),
   updateUser: (
     id: string,
-    body: Partial<Omit<WorkspaceUser, "id" | "workspace_id" | "created_at" | "email_verified_at">> & { password?: string },
+    body: Partial<Pick<WorkspaceUser, "first_name" | "last_name" | "role" | "is_active">>,
   ) => fetchApi<WorkspaceUser>(`/users/${id}`, { method: "PATCH", body }),
   deleteUser: (id: string) =>
     fetchApi<void>(`/users/${id}`, { method: "DELETE" }),

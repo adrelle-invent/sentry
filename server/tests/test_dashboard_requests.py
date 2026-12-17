@@ -208,6 +208,7 @@ async def test_user_update_and_delete(dashboard):
         id=uuid4(),
         workspace_id=uuid4(),
         email="old@example.org",
+        email_verified_at=datetime.now(UTC),
         session_version=0,
         first_name="A",
         last_name="B",
@@ -218,13 +219,21 @@ async def test_user_update_and_delete(dashboard):
     )
     result.scalar_one_or_none.return_value = user
     path = f"users/{user.id}"
+    for forbidden in (
+        {"email": "new@example.org"},
+        {"password": "another password"},
+    ):
+        rejected = await client.patch(path, json={**forbidden, "role": "admin"})
+        assert rejected.status_code == 422
+    assert user.role == "member"
+    assert user.session_version == 0
     response = await client.patch(
-        path,
-        json={"email": "new@example.org", "role": "admin", "is_active": False},
+        path, json={"first_name": "Alex", "role": "admin", "is_active": False}
     )
     assert response.status_code == 200
-    assert response.json()["email"] == "new@example.org"
-    assert user.email_verified_at is None
+    assert response.json()["email"] == "old@example.org"
+    assert response.json()["first_name"] == "Alex"
+    assert user.session_version == 1
     assert response.json()["role"] == "admin"
     assert not response.json()["is_active"]
     assert (await client.delete(path)).status_code == 204

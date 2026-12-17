@@ -25,17 +25,17 @@ Console accounts are administrator-created. Public signup is disabled. Password 
 | Admin | Member access plus issue transitions, event deletion, service and API-key management, and member account administration |
 | Owner | Admin access plus privileged account administration and role grants |
 
-Use **Settings → Workspace users** to create an account or edit one. Passwords for new accounts and admin resets require 12–128 characters. Leave the reset field blank to preserve the current password. Only an owner can reset an administrator's password. Accounts cannot delete or deactivate themselves or change their own role.
+Use **Settings → Workspace users** to create an account or edit one. New accounts require a permanent email address and a 12–128 character password. Users manage their own passwords through personal settings or password recovery. Accounts cannot delete or deactivate themselves or change their own role.
 
 ### Email verification in log-only mode
 
-1. Create an active account or change its address. The API builds a multipart email and records an `email_verification` preview with the user ID, sender, recipient, subject, signed `link`, plain `text` and rendered `html`. An inactive account receives a link on activation if still unverified.
+1. Create an active account. The API builds a multipart email and records an `email_verification` preview with the user ID, sender, recipient, subject, signed `link`, plain `text` and rendered `html`. An inactive account receives a link on activation if still unverified.
 2. From the repository root, run `docker compose -f infra/docker-compose.yml logs --tail 100 api` and locate the entry for that user. Open the link, click **Verify email**, then sign in. The page sends the fragment token in the body of `POST /api/v1/auth/verify-email`.
 3. Links expire after 30 minutes. A correct password on an unverified account generates another link and returns HTTP 403. The first successful verification consumes all outstanding links for that account version.
 
 Verification uses the API log in every environment, even when SMTP is configured. To preview the layout, save the decoded `html` field to a private temporary HTML file, open it locally, then delete it. The button and fallback URL use the same signed link. Configure `FRONTEND_URL` to point at the console and `SMTP_FROM` to preview the intended sender. Treat the links as secrets. Restrict log access and keep verification entries out of telemetry exports. This development flow confirms access to the link without proving mailbox ownership.
 
-`POST /api/v1/auth/login` issues a bearer token stored in session storage for the tab. Expiry returns the user to sign-in. Signing out clears the local token. Password, email, role and activation changes invalidate existing tokens at the next authenticated request. A changed email requires verification again. No refresh tokens are issued by this flow.
+`POST /api/v1/auth/login` issues a bearer token stored in session storage for the tab. Expiry returns the user to sign-in. Signing out clears the local token. Password, role and activation changes invalidate existing tokens at the next authenticated request. No refresh tokens are issued by this flow.
 
 For the local seed owner, run `make migrate-seed` after migrations. The script prompts for a password of at least 12 characters when creating the owner or replacing the old default hash. Noninteractive runs can supply `SEED_USER_PASSWORD` through the process environment. Sign in as `test@example.com`. Existing custom passwords are left alone.
 

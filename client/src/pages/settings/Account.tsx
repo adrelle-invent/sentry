@@ -39,7 +39,7 @@ export default function Account({ user }: { user: SessionUser }) {
         <header className="card-header">
           <h2 className="card-title">Personal details</h2>
           <p className="card-description">
-            Contact a workspace administrator to change your email or role.
+            You can update your name. Your email address is permanent.
           </p>
         </header>
         <form

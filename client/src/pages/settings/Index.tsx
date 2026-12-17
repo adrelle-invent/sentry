@@ -296,36 +296,30 @@ function Fields({ editor, services }: { editor: Editor; services: Service[] }) {
       <label className="form-group">
         <span className="form-label">Email</span>
         <input
-          name="email"
+          name={user ? undefined : "email"}
           type="email"
-          required
-          className="form-input"
+          required={!user}
+          readOnly={!!user}
+          className="form-input read-only:bg-muted"
           defaultValue={user?.email}
         />
       </label>
-      <div className="form-group">
-        <label htmlFor="member-password" className="form-label">
-          {user ? "Reset password (optional)" : "Password"}
-        </label>
-        <PasswordInput
-          name="password"
-          id="member-password"
-          autoComplete="new-password"
-          required={!user}
-          minLength={12}
-          maxLength={128}
-          placeholder={
-            user
-              ? "Leave blank to keep current password"
-              : "At least 12 characters"
-          }
-        />
-        {user && (
-          <span className="card-description">
-            A new password signs this user out of all sessions.
-          </span>
-        )}
-      </div>
+      {!user && (
+        <div className="form-group">
+          <label htmlFor="member-password" className="form-label">
+            Password
+          </label>
+          <PasswordInput
+            name="password"
+            id="member-password"
+            autoComplete="new-password"
+            required
+            minLength={12}
+            maxLength={128}
+            placeholder="At least 12 characters"
+          />
+        </div>
+      )}
       <label className="form-group">
         <span className="form-label">Role</span>
         <select
@@ -487,32 +481,19 @@ function WorkspaceSettings() {
           const body = {
             first_name: field("first_name"),
             last_name: field("last_name"),
-            email: field("email"),
             role: (field("role") ||
               user?.role ||
               "member") as WorkspaceUser["role"],
             is_active: actor?.id === user?.id ? true : active,
           };
-          const password = String(form.get("password") ?? "");
           const saved = user
-            ? await api.updateUser(
-                user.id,
-                password ? { ...body, password } : body,
-              )
+            ? await api.updateUser(user.id, body)
             : await api.createUser({
                 ...body,
-                password,
+                email: field("email"),
+                password: String(form.get("password") ?? ""),
                 workspace_id: workspace,
               });
-          if (
-            user &&
-            user.id === actor?.id &&
-            (password || user.email !== saved.email)
-          ) {
-            sessionStorage.removeItem("access_token");
-            window.dispatchEvent(new Event("session-expired"));
-            return;
-          }
           setUsers((prev) =>
             user
               ? prev.map((u) => (u.id === saved.id ? saved : u))
@@ -652,7 +633,7 @@ function WorkspaceSettings() {
         icon={Users}
         tint="icon-box-emerald"
         title="Workspace users"
-        description="New members must verify their email before signing in. Changing an email address requires verification again."
+        description="New members must verify their email before signing in. Email addresses cannot be changed."
         count={users.length}
         add="Add user"
         onAdd={() => setAction({ kind: "user" })}
