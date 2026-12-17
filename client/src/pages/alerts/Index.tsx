@@ -10,35 +10,81 @@ export default function AlertsList() {
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     let active = true;
-    api.getAlerts().then((data) => {
-      if (active) { setAlerts(data); setFailed(false); }
-    }).catch(() => { if (active) setFailed(true); });
-    return () => { active = false; };
+    api
+      .getAlerts()
+      .then((data) => {
+        if (active) {
+          setAlerts(data);
+          setFailed(false);
+        }
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
   }, [revision]);
   return (
     <div className="space-y-5">
-      <PageHeader title="Alerts" description={isDemoMode ? "Sample delivery history." : "Review notifications and choose how to receive them."} />
+      <PageHeader
+        title="Alerts"
+        description={
+          isDemoMode
+            ? "Sample delivery history."
+            : "Review notifications and choose how to receive them."
+        }
+      />
       {!isDemoMode && <PersonalAlerts />}
       <section className="card">
         <header className="card-header">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="card-title">Shared issue delivery</h2>
-            <button className="button button-outline button-sm" onClick={() => setRevision((n) => n + 1)}><RefreshCw size={14} />Refresh</button>
+            <button
+              className="button button-outline button-sm"
+              onClick={() => setRevision((n) => n + 1)}
+            >
+              <RefreshCw size={14} />
+              Refresh
+            </button>
           </div>
-          {!isDemoMode && <p className="card-description">Fatal issues, regressions and issues reaching ten occurrences. Published means the channel accepted the alert.</p>}
+          {!isDemoMode && (
+            <p className="card-description">
+              Fatal issues, regressions and issues reaching ten occurrences.
+              Published means the channel accepted the alert.
+            </p>
+          )}
         </header>
         <div className="card-content divide-y divide-border">
-          {failed && <p className="form-error" role="alert">Unable to refresh delivery history.</p>}
+          {failed && (
+            <p className="form-error" role="alert">
+              Unable to refresh delivery history.
+            </p>
+          )}
           {!failed && !alerts && <p role="status">Loading delivery history…</p>}
-          {!failed && alerts?.length === 0 && <p className="card-well text-sm">No alerts queued yet.</p>}
+          {!failed && alerts?.length === 0 && (
+            <p className="card-well text-sm">No alerts queued yet.</p>
+          )}
           {alerts?.map((alert) => (
-            <article key={alert.id} className="py-4 flex items-center justify-between gap-3 flex-wrap">
+            <article
+              key={alert.id}
+              className="py-4 flex items-center justify-between gap-3 flex-wrap"
+            >
               <div className="space-y-1 min-w-0">
-                <h3 className="text-sm font-semibold break-words">{alert.title}</h3>
+                <h3 className="text-sm font-semibold break-words">
+                  {alert.title}
+                </h3>
                 <p className="card-description">{alert.description}</p>
-                <p className="text-xs text-neutral-foreground">{new Date(alert.timestamp).toLocaleString()} · {alert.severity}</p>
+                <p className="text-xs text-neutral-foreground">
+                  {new Date(alert.timestamp).toLocaleString()} ·{" "}
+                  {alert.severity}
+                </p>
               </div>
-              <span className={`badge ${alert.status === "failed" ? "badge-danger" : alert.status === "published" ? "badge-success" : "badge-warning"}`}>{alert.status}</span>
+              <span
+                className={`badge ${alert.status === "failed" ? "badge-danger" : alert.status === "published" ? "badge-success" : "badge-warning"}`}
+              >
+                {alert.status}
+              </span>
             </article>
           ))}
         </div>

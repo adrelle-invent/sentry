@@ -1,7 +1,12 @@
 import RouteFallback from "@/components/RouteFallback";
 import ConsoleGate from "@/components/ConsoleGate";
-import { lazy, Suspense } from "react";
-import { createBrowserRouter, RouterProvider } from "react-router-dom";
+import { lazy, Suspense, useEffect } from "react";
+import {
+  createBrowserRouter,
+  RouterProvider,
+  Outlet,
+  useLocation,
+} from "react-router-dom";
 import { routes } from "./manifest";
 import Layout from "@/components/Layout";
 import { RefreshCw } from "lucide-react";
@@ -25,95 +30,119 @@ const LoadingFallback = () => (
   </div>
 );
 
+function RouteRoot() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const name = Object.values(routes).find((route) => route.path === pathname);
+    const label = name
+      ? pathname.slice(1).replaceAll("-", " ") || "Application reliability"
+      : "Page not found";
+    document.title =
+      label.charAt(0).toUpperCase() + label.slice(1) + " · AD. Sentry";
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return <Outlet />;
+}
+
 const router = createBrowserRouter(
-  [{ errorElement: <RouteFallback />, children: [
+  [
     {
-      path: routes.welcome.path,
-      element: (
-        <Suspense fallback={<LoadingFallback />}>
-          <Welcome />
-        </Suspense>
-      ),
-    },
-    {
-      path: routes.login.path,
-      element: (
-        <Suspense fallback={<LoadingFallback />}>
-          <Login />
-        </Suspense>
-      ),
-    },
-    {
-      path: routes.verifyEmail.path,
-      element: (
-        <Suspense fallback={<LoadingFallback />}>
-          <VerifyEmail />
-        </Suspense>
-      ),
-    },
-    {
-      element: <ConsoleGate><Layout /></ConsoleGate>,
+      element: <RouteRoot />,
+      errorElement: <RouteFallback />,
       children: [
         {
-          path: routes.dashboard.path,
+          path: routes.welcome.path,
           element: (
             <Suspense fallback={<LoadingFallback />}>
-              <Dashboard />
+              <Welcome />
             </Suspense>
           ),
         },
         {
-          path: routes.events.path,
+          path: routes.login.path,
           element: (
             <Suspense fallback={<LoadingFallback />}>
-              <LogsExplorer />
+              <Login />
             </Suspense>
           ),
         },
         {
-          path: routes.incidents.path,
+          path: routes.verifyEmail.path,
           element: (
             <Suspense fallback={<LoadingFallback />}>
-              <Incidents />
+              <VerifyEmail />
             </Suspense>
           ),
         },
         {
-          path: routes.issues.path,
           element: (
-            <Suspense fallback={<LoadingFallback />}>
-              <IssuesList />
-            </Suspense>
+            <ConsoleGate>
+              <Layout />
+            </ConsoleGate>
           ),
+          children: [
+            {
+              path: routes.dashboard.path,
+              element: (
+                <Suspense fallback={<LoadingFallback />}>
+                  <Dashboard />
+                </Suspense>
+              ),
+            },
+            {
+              path: routes.events.path,
+              element: (
+                <Suspense fallback={<LoadingFallback />}>
+                  <LogsExplorer />
+                </Suspense>
+              ),
+            },
+            {
+              path: routes.incidents.path,
+              element: (
+                <Suspense fallback={<LoadingFallback />}>
+                  <Incidents />
+                </Suspense>
+              ),
+            },
+            {
+              path: routes.issues.path,
+              element: (
+                <Suspense fallback={<LoadingFallback />}>
+                  <IssuesList />
+                </Suspense>
+              ),
+            },
+            {
+              path: routes.alerts.path,
+              element: (
+                <Suspense fallback={<LoadingFallback />}>
+                  <AlertsList />
+                </Suspense>
+              ),
+            },
+            {
+              path: routes.reports.path,
+              element: (
+                <Suspense fallback={<LoadingFallback />}>
+                  <ReportsList />
+                </Suspense>
+              ),
+            },
+            {
+              path: routes.settings.path,
+              element: (
+                <Suspense fallback={<LoadingFallback />}>
+                  <WorkspaceSettings />
+                </Suspense>
+              ),
+            },
+          ],
         },
-        {
-          path: routes.alerts.path,
-          element: (
-            <Suspense fallback={<LoadingFallback />}>
-              <AlertsList />
-            </Suspense>
-          ),
-        },
-        {
-          path: routes.reports.path,
-          element: (
-            <Suspense fallback={<LoadingFallback />}>
-              <ReportsList />
-            </Suspense>
-          ),
-        },
-        {
-          path: routes.settings.path,
-          element: (
-            <Suspense fallback={<LoadingFallback />}>
-              <WorkspaceSettings />
-            </Suspense>
-          ),
-        },
+        { path: "*", element: <RouteFallback /> },
       ],
     },
-    { path: "*", element: <RouteFallback /> },
-  ] }],
+  ],
   {
     basename: import.meta.env.BASE_URL,
   },

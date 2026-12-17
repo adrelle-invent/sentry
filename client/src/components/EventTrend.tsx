@@ -48,7 +48,7 @@ export default function EventTrend({
         <div className="flex items-center gap-2">
           <ChartNoAxesColumn className="text-primary" size={18} />
           <h2 className="card-title">
-            Log trends · {hourly ? "Hourly" : "Daily"}
+            Event trends · {hourly ? "Hourly" : "Daily"}
           </h2>
         </div>
         <div className="flex flex-wrap gap-1">

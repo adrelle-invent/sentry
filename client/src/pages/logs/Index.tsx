@@ -206,8 +206,8 @@ export default function LogsExplorer() {
             </p>
           ) : filteredLogs.length > 0 ? (
             <div className="table-container border-0 rounded-none">
-              <table className="table table-hover table-striped">
-                <thead>
+              <table className="table table-hover table-striped max-md:block max-md:min-w-0">
+                <thead className="max-md:sr-only">
                   <tr>
                     <th className="w-[10%]">Level</th>
                     <th className="w-[20%]">Timestamp</th>
@@ -216,11 +216,11 @@ export default function LogsExplorer() {
                     <th className="w-[10%]">Trace ID</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="max-md:block">
                   {filteredLogs.map((log) => (
                     <tr
                       key={log.id}
-                      className="cursor-pointer"
+                      className="cursor-pointer max-md:grid max-md:grid-cols-[auto_minmax(0,1fr)] max-md:p-4 max-md:gap-2 max-md:[&>td]:p-0 max-md:[&>td]:border-0"
                       onClick={(e) => {
                         opener.current =
                           e.currentTarget.querySelector("button");
@@ -242,18 +242,20 @@ export default function LogsExplorer() {
                           {log.level}
                         </span>
                       </td>
-                      <td className="text-xs font-mono text-muted-foreground whitespace-nowrap">
+                      <td className="text-xs font-mono text-muted-foreground whitespace-nowrap max-md:col-span-2 max-md:order-last">
                         {new Date(
                           log.occurred_at ?? log.created_at,
                         ).toLocaleString()}
                       </td>
-                      <td className="font-semibold text-sm">{log.service}</td>
-                      <td className="font-mono text-xs truncate max-w-[300px]">
+                      <td className="font-semibold text-sm truncate">
+                        {log.service}
+                      </td>
+                      <td className="font-mono text-xs truncate max-md:col-span-2 md:max-w-[300px]">
                         <button className="block truncate w-full text-left hover:underline">
                           {log.log_message || "Inspect event"}
                         </button>
                       </td>
-                      <td className="font-mono text-xs text-muted-foreground whitespace-nowrap">
+                      <td className="font-mono text-xs text-muted-foreground whitespace-nowrap max-md:hidden">
                         {log.trace_id || "—"}
                       </td>
                     </tr>
