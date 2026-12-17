@@ -65,6 +65,9 @@ it.each([
   expect(html).toContain('id="preview"');
   expect(html).toContain("Sample data");
   expect(html).toContain("checkout-api");
+  expect(html).toContain("search-api");
+  expect(html).toContain("requests/sec on average");
+  expect(html).toContain("1 billion checkout requests");
   expect(html).toContain("108.9%");
   expect(html).not.toContain('href="/reports"');
 });

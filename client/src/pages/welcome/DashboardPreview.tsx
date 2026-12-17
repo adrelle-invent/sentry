@@ -11,22 +11,22 @@ const objectives = {
 const stages = [
   {
     label: "Before",
-    requests: 1_000_000,
-    failures: 920,
+    requests: 1_000_000_000,
+    failures: 920_000,
     fast: 98.4,
     note: "Checkout is meeting both targets, with 8% of its error budget left.",
   },
   {
     label: "During",
-    requests: 1_010_000,
-    failures: 1_100,
+    requests: 1_010_000_000,
+    failures: 1_100_000,
     fast: 98.1,
-    note: "Checkout has exceeded its error budget. Its latency is still on target.",
+    note: "180,000 of 10 million checkout requests failed during the spike, exhausting the 30-day error budget.",
   },
   {
     label: "After",
-    requests: 1_020_000,
-    failures: 1_100,
+    requests: 1_020_000_000,
+    failures: 1_100_000,
     fast: 98.1,
     note: "The incident has closed. Checkout is still below its 30-day success target.",
   },
@@ -57,13 +57,34 @@ function service(
   };
 }
 
+const marketplaceServices = [
+  service("search-api", 18_500_000_000, 3_700_000, 91.2),
+  service("payments-api", 800_000_000, 320_000, 99.2),
+  service("catalog-api", 32_000_000_000, 3_840_000, 97.6),
+  service("api-gateway", 84_000_000_000, 4_200_000, 99.8),
+  service("recommendations", 12_400_000_000, 2_480_000, 96.3),
+  service("inventory-api", 8_300_000_000, 830_000, 99.1),
+  service("pricing-api", 16_000_000_000, 960_000, 98.7),
+  service("shopping-cart", 4_200_000_000, 420_000, 99.3),
+  service("order-history", 2_100_000_000, 315_000, 97.8),
+  service("fraud-detection", 910_000_000, 182_000, 96.4),
+  service("shipping-rates", 1_500_000_000, 900_000, 95.7),
+  service("identity-api", 14_000_000_000, 700_000, 99.6),
+  service("notifications", 3_700_000_000, 370_000, 98.6),
+  service("product-reviews", 6_800_000_000, 680_000, 98.2),
+  service("wishlist-api", 2_400_000_000, 480_000, 99.4),
+  service("promotions", 5_600_000_000, 840_000, 98.8),
+  service("seller-portal", 1_200_000_000, 180_000, 97.2),
+  service("delivery-tracking", 3_500_000_000, 875_000, 96.8),
+  service("returns-api", 260_000_000, 52_000, 99.5),
+];
+
 export default function DashboardPreview() {
   const [index, setIndex] = useState(1);
   const stage = stages[index];
   const services = [
     service("checkout-api", stage.requests, stage.failures, stage.fast),
-    service("payments-api", 800_000, 320, 99.2),
-    service("catalog-api", 2_000_000, 240, 97.6),
+    ...marketplaceServices,
   ];
   const current = services.reduce(
     (totals, { current }) => ({
@@ -71,6 +92,9 @@ export default function DashboardPreview() {
       failures: totals.failures + current.failures,
     }),
     { requests: 0, failures: 0 },
+  );
+  const averageRate = Math.round(
+    current.requests / (objectives.window_days * 86_400),
   );
   return (
     <section
@@ -107,6 +131,10 @@ export default function DashboardPreview() {
         </div>
       </div>
       <div className="space-y-4 bg-background p-3 sm:p-5">
+        <p className="text-sm text-neutral-foreground">
+          Marketplace · {averageRate.toLocaleString()} requests/sec on average
+          across all services
+        </p>
         <ServiceObjectives
           report={{ services, current, objectives }}
           activeIncidents={index === 1 ? 1 : 0}

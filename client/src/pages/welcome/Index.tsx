@@ -37,7 +37,7 @@ const steps = [
 
 function Features() {
   const [target, setTarget] = useState(99.9);
-  const allowed = Math.round((100_000 * (100 - target)) / 100);
+  const allowed = Math.round((1_000_000_000 * (100 - target)) / 100);
   return (
     <section
       id="features"
@@ -54,7 +54,7 @@ function Features() {
           </h3>
           <p className="text-sm leading-6 text-neutral-foreground">
             Try a different target to see how many failures fit within the error
-            budget for 100,000 eligible requests.
+            budget for 1 billion checkout requests.
           </p>
           <div className="mt-auto rounded-lg bg-background border p-4 space-y-4">
             <div

@@ -7,7 +7,7 @@ const stages = [
     icon: Siren,
     time: "09:14",
     title: "Error budget burning at 18×",
-    text: "Checkout failures crossed the critical threshold in both the 5-minute and 1-hour windows.",
+    text: "Checkout failed on 1.8% of requests, crossing the critical threshold in both the 5-minute and 1-hour windows.",
     x: 210,
   },
   {
