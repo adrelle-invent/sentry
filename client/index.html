@@ -3,81 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-
-    <!-- Title & SEO Metadata -->
-    <title>
-      AD. Sentry — Distributed Telemetry Ingestion & Reliability Auditing Engine
-    </title>
-    <meta
-      name="description"
-      content="AD. Sentry is a production-grade distributed telemetry ingestion gateway and reliability auditing engine built for rate-limit resilience, fault-tolerant state recovery, and automated SLA compliance."
-    />
-    <meta
-      name="keywords"
-      content="distributed systems, telemetry ingestion, rate limiting, log deduplication, SLA compliance, log auditing, observability, error monitoring, sentry, reliability engineering"
-    />
-    <meta name="author" content="AD. Sentry Team" />
-    <meta name="robots" content="index, follow" />
-
-    <!-- Open Graph / Facebook -->
-    <meta property="og:type" content="website" />
-    <meta
-      property="og:title"
-      content="AD. Sentry — Distributed Telemetry Ingestion &amp; Reliability Auditing"
-    />
-    <meta
-      property="og:description"
-      content="Production-ready distributed telemetry ingestion gateway and real-time reliability auditing engine."
-    />
-    <meta property="og:image" content="/favicon/apple-touch-icon.png" />
-
-    <!-- Twitter -->
-    <meta name="twitter:card" content="summary" />
-    <meta
-      name="twitter:title"
-      content="AD. Sentry — Distributed Telemetry Ingestion &amp; Reliability Auditing"
-    />
-    <meta
-      name="twitter:description"
-      content="Production-ready distributed telemetry ingestion gateway and real-time reliability auditing engine."
-    />
-    <meta name="twitter:image" content="/favicon/apple-touch-icon.png" />
-
-    <!-- Theme Colors for Light & Dark Modes -->
-    <meta
-      name="theme-color"
-      content="#FF2D20"
-      media="(prefers-color-scheme: light)"
-    />
-    <meta
-      name="theme-color"
-      content="#55ffff"
-      media="(prefers-color-scheme: dark)"
-    />
-
-    <!-- Favicon & App Icons -->
-    <link rel="icon" type="image/svg+xml" href="/favicon/favicon.svg" />
-    <link
-      rel="icon"
-      type="image/png"
-      href="/favicon/faviconx96.png"
-      sizes="96x96"
-    />
-    <link rel="shortcut icon" href="/favicon/favicon.ico" />
-    <link
-      rel="apple-touch-icon"
-      sizes="180x180"
-      href="/favicon/apple-touch-icon.png"
-    />
-    <link rel="manifest" href="/favicon/site.webmanifest" />
-
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap"
-      rel="stylesheet"
-    />
+    <title>AD. Sentry · Application reliability</title>
+    <meta name="description" content="Monitor service objectives, investigate recurring errors and find previous fixes with AD. Sentry." />
+    <meta name="color-scheme" content="light dark" />
+    <meta property="og:title" content="AD. Sentry · Application reliability" />
+    <meta property="og:description" content="Follow application errors from the first incident to the fix." />
+    <link rel="icon" href="%BASE_URL%favicon/favicon.svg" type="image/svg+xml" />
+    <script>
+      try {
+        const theme = localStorage.getItem("theme");
+        document.documentElement.classList.toggle("dark", theme ? theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
+      } catch { /* Storage can be unavailable in private browsing. */ }
+    </script>
   </head>
   <body>
     <div id="root"></div>

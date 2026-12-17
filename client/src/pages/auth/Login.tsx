@@ -1,20 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api, isDemoMode } from "@/lib/api";
 import { routes } from "@/routes/manifest";
-import AppLogo from "@/components/AppLogo";
+import PublicShell from "@/components/PublicShell";
 
 export default function Login() {
   const navigate = useNavigate();
-
-  useEffect(() => {
-    const theme = localStorage.getItem("theme") || "dark";
-    if (theme === "dark") {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-    }
-  }, []);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -44,18 +35,13 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground font-sans antialiased flex flex-col items-center justify-center py-12 px-4">
-      {/* Logo + version */}
-      <div className="flex items-center gap-2.5 mb-8">
-        <AppLogo />
-        <span className="badge badge-neutral badge-mono">v0.1.0 · pre-alpha</span>
-      </div>
-
+    <PublicShell>
+      <div className="flex-1 flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-md">
         <div className="card">
           <form onSubmit={handleSubmit}>
             <div className="card-header">
-              <h1 className="card-title text-base">Sign in to console</h1>
+              <h1 className="text-2xl font-semibold tracking-tight">Sign in to console</h1>
               <p className="card-description">
                 {isDemoMode
                   ? "Demo mode. Use sample credentials only."
@@ -113,5 +99,6 @@ export default function Login() {
         </div>
       </div>
     </div>
+    </PublicShell>
   );
 }

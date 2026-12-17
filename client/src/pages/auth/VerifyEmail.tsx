@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import AppLogo from "@/components/AppLogo";
+import PublicShell from "@/components/PublicShell";
 import { api, isDemoMode } from "@/lib/api";
 import { routes } from "@/routes/manifest";
 
@@ -23,11 +23,11 @@ export default function VerifyEmail() {
     }
   }
   return (
-    <main className="min-h-screen bg-background flex flex-col items-center justify-center gap-6 p-4">
-      <AppLogo />
+    <PublicShell>
+      <div className="flex-1 flex items-center justify-center px-4 py-10">
       <section className="card max-w-md w-full">
         <header className="card-header">
-          <h1 className="card-title">{verified ? "Email verified" : "Verify email"}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{verified ? "Email verified" : "Verify email"}</h1>
         </header>
         <div className="card-content space-y-4">
           {verified ? <p role="status">Your account is ready. Sign in to continue.</p>
@@ -42,6 +42,7 @@ export default function VerifyEmail() {
           <Link className="button button-outline" to={routes.login.path}>Sign in</Link>
         </div>
       </section>
-    </main>
+    </div>
+    </PublicShell>
   );
 }

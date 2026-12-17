@@ -1,138 +1,23 @@
 @import "tailwindcss";
-
 @import "@adrelle/design-system/app.min.css";
-
-/* Additional font */
 @import "@fontsource-variable/geist";
 
-/* ─────────────────────────────────────────────────────
-   Tailwind v4 theme — maps DS tokens to Tailwind utilities
-   ───────────────────────────────────────────────────── */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
-  /* Typography */
-  --font-sans:
-    "Geist Variable", Inter, ui-sans-serif, system-ui, sans-serif,
-    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-  --font-mono:
-    "JetBrains Mono", ui-monospace, sfmono-regular, menlo, monaco, consolas,
-    "Liberation Mono", "Courier New", monospace;
-
-  /* Radius — forwarded from DS tokens */
-  --radius-xl: var(--radius-xl);
-  --radius-lg: var(--radius-lg);
-  --radius-md: var(--radius-md);
-  --radius-sm: var(--radius-sm);
-  --radius-xs: var(--radius-xs);
-  --radius-full: var(--radius-full);
-
-  /* Core palette */
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--foreground);
-  --color-border: var(--border);
-
-  /* Primary brand */
-  --color-primary: var(--primary);
-  --color-primary-hover: var(--primary-hover);
-  --color-primary-active: var(--primary-active);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary-tint: var(--primary-tint);
-  --color-primary-border: var(--primary-border);
-
-  /* Secondary */
-  --color-secondary: var(--secondary);
-  --color-secondary-hover: var(--secondary-hover);
-  --color-secondary-foreground: var(--secondary-foreground);
-
-  /* Neutral (replaces shadcn muted) */
-  --color-neutral: var(--neutral);
-  --color-neutral-hover: var(--neutral-hover);
-  --color-neutral-foreground: var(--neutral-foreground);
-
-  /* Accent */
-  --color-accent: var(--accent);
-  --color-accent-hover: var(--accent-hover);
-  --color-accent-foreground: var(--accent-foreground);
-
-  /* Semantic */
-  --color-success: var(--success);
-  --color-success-hover: var(--success-hover);
-  --color-success-foreground: var(--success-foreground);
-  --color-success-tint: var(--success-tint);
-  --color-success-border: var(--success-border);
-
-  --color-warning: var(--warning);
-  --color-warning-hover: var(--warning-hover);
-  --color-warning-foreground: var(--warning-foreground);
-  --color-warning-tint: var(--warning-tint);
-  --color-warning-border: var(--warning-border);
-
-  --color-danger: var(--danger);
-  --color-danger-hover: var(--danger-hover);
-  --color-danger-foreground: var(--danger-foreground);
-  --color-danger-tint: var(--danger-tint);
-  --color-danger-border: var(--danger-border);
-
-  --color-info: var(--info);
-  --color-info-hover: var(--info-hover);
-  --color-info-foreground: var(--info-foreground);
-  --color-info-tint: var(--info-tint);
-  --color-info-border: var(--info-border);
-
-  /* Shadows */
-  --shadow-xs: var(--shadow-xs);
-  --shadow-sm: var(--shadow-sm);
-  --shadow-md: var(--shadow-md);
-  --shadow-lg: var(--shadow-lg);
-  --shadow-xl: var(--shadow-xl);
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-muted: var(--neutral);
+  --color-muted-foreground: var(--neutral-foreground);
+  --color-destructive: var(--danger);
 }
 
-/* ─────────────────────────────────────────────────────
-   Compatibility aliases — preserve Tailwind utility
-   classes used throughout the app (text-muted-foreground,
-   text-destructive, bg-muted, etc.) by forwarding to DS tokens.
-   ───────────────────────────────────────────────────── */
-:root {
-  --muted: var(--neutral);
-  --muted-foreground: var(--neutral-foreground);
-  --destructive: var(--danger);
-  --destructive-foreground: var(--danger-foreground);
-  --ring: var(--primary);
-  --input: var(--border);
-  --popover: var(--card);
-  --popover-foreground: var(--foreground);
-}
-
-/* Chart tokens (not in DS) */
-:root {
-  --chart-1: #f97316;
-  --chart-2: #10b981;
-  --chart-3: #1d4ed8;
-  --chart-4: #eab308;
-  --chart-5: #ec4899;
-}
-
-/* Base layer */
 @layer base {
-  *,
-  ::after,
-  ::before,
-  ::backdrop,
-  ::file-selector-button {
-    border-color: var(--border);
-  }
-
-  * {
-    @apply border-border;
-  }
-
-  body {
-    @apply bg-background text-foreground;
-    font-feature-settings: "rlig" 1, "calt" 1;
-  }
-
-  html {
-    @apply font-sans;
+  :root { color-scheme: light; }
+  :root.dark { color-scheme: dark; }
+  body { @apply bg-background text-foreground font-sans antialiased; }
+  :focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+  :is(button, summary):not(:disabled) { cursor: pointer; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   }
 }
