@@ -26,8 +26,12 @@ Members can edit their names and password in Settings. Administrators select My 
 ```sh
 pnpm lint
 pnpm test run
+pnpm exec playwright install chromium
+pnpm test:browser
 pnpm build
 ```
+
+The browser suite builds into `dist-browser/` and runs Chromium against local API fixtures. It checks navigation, account flows, keyboard access, themes, responsive layouts and automated accessibility rules. Set `CHROMIUM_PATH` to use an existing Chromium executable. Live API and email checks are separate.
 
 Serve the contents of `dist/` at the site root over HTTPS. The repository’s Compose client runs the development server. Use a static host for a release.
 

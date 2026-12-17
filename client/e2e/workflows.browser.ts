@@ -1,0 +1,293 @@
+import { test, expect } from "./fixtures.ts";
+import type { Page } from "@playwright/test";
+
+async function login(page: Page) {
+  await page.getByLabel("Email Address").fill("olivia@example.org");
+  await page.getByLabel("Password", { exact: true }).fill("sample-password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+}
+
+test("preview explains the budget and supports keyboard scrolling", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Explore preview" }).click();
+  const list = page.getByRole("region", { name: "Service performance" });
+  await list.focus();
+  await page.keyboard.press("End");
+  await expect
+    .poll(() => list.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Before" }).click();
+  await expect(page.getByText(/8% of its error budget/)).toBeVisible();
+  await page.getByRole("button", { name: "After" }).click();
+  await expect(page.getByText(/incident has closed/)).toBeVisible();
+  await page.getByRole("button", { name: "99.99%" }).click();
+  await expect(page.getByText("100,000", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Recover", exact: true }).click();
+  await expect(page.getByText("Five healthy checks in a row")).toBeVisible();
+});
+
+test("password visibility preserves input without submitting", async ({
+  page,
+}) => {
+  await page.goto("/login");
+  const field = page.getByLabel("Password", { exact: true });
+  await field.fill("test password");
+  for (const [name, type] of [
+    ["Show password", "text"],
+    ["Hide password", "password"],
+  ]) {
+    await page.getByRole("button", { name }).click();
+    await expect(field).toHaveAttribute("type", type);
+    await expect(field).toHaveValue("test password");
+  }
+});
+
+test("sign in returns to the protected route and sign out clears access", async ({
+  page,
+}) => {
+  await page.goto("/incidents");
+  await login(page);
+  await expect(
+    page.getByRole("heading", { name: "Incidents", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test("unverified login offers token-based resend and prevents double sends", async ({
+  page,
+}) => {
+  await page.route("**/auth/login", (route) =>
+    route.fulfill({
+      status: 403,
+      json: {
+        errors: [{ code: "EMAIL_UNVERIFIED", message: "Verify email" }],
+        data: { email: "olivia@example.org", resend_token: "pending" },
+      },
+    }),
+  );
+  await page.route("**/auth/resend-verification", (route) =>
+    route.fulfill({ json: { accepted: true } }),
+  );
+  await page.goto("/login");
+  await login(page);
+  await expect(page.getByText("olivia@example.org")).toBeVisible();
+  await expect(page.locator("input")).toHaveCount(0);
+  const resend = page.waitForRequest("**/auth/resend-verification");
+  await page.getByRole("button", { name: "Resend Verification Email" }).click();
+  expect((await resend).postDataJSON()).toEqual({ token: "pending" });
+  await expect(page.getByRole("button", { name: /Resend in/ })).toBeDisabled();
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test("verification requires confirmation and removes the token from the URL", async ({
+  page,
+}) => {
+  await page.route("**/auth/verify-email", (r) =>
+    r.fulfill({ json: { verified: true } }),
+  );
+  await page.goto("/verify-email#token=sample");
+  await page.getByRole("button", { name: "Verify email" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Email verified" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/verify-email$/);
+  await page.reload();
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test("password recovery validates confirmation and returns to sign in", async ({
+  page,
+}) => {
+  await page.route("**/auth/forgot-password", (r) =>
+    r.fulfill({ json: { delivery: "email" } }),
+  );
+  await page.route("**/auth/reset-password", (r) => r.fulfill({ json: {} }));
+  await page.goto("/login");
+  await page.getByRole("link", { name: "Forgot password?" }).click();
+  await page.getByLabel("Account email").fill("olivia@example.org");
+  await page.getByRole("button", { name: "Request reset link" }).click();
+  await expect(page.getByRole("status")).toContainText("check your email");
+  await page.goto("/reset-password#token=sample");
+  await page.getByLabel("New password", { exact: true }).fill("first-password");
+  const confirmation = page.getByLabel("Confirm new password");
+  await confirmation.fill("other-password");
+  const submit = page.getByRole("button", { name: "Reset password" });
+  await submit.click();
+  await expect(page.getByRole("alert")).toHaveText("Passwords do not match.");
+  await confirmation.fill("first-password");
+  await submit.click();
+  await expect(page.getByRole("status")).toContainText("Password updated");
+});
+
+test.describe("console", () => {
+  test.use({ signedIn: true });
+  test("mobile menu traps focus, closes on escape and navigates", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/dashboard");
+    const menu = page.getByRole("button", { name: "Open navigation" });
+    await menu.click();
+    const drawer = page.getByRole("dialog");
+    await expect(drawer).toBeVisible();
+    const close = drawer.getByRole("button", { name: "Close navigation" });
+    await close.focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(
+      drawer.getByRole("button", { name: "Sign out" }),
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(close).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeFocused();
+    await menu.click();
+    await drawer.getByRole("link", { name: "Settings" }).click();
+    await expect(drawer).toHaveCount(0);
+    await expect(page.locator("h1")).toHaveText("Settings");
+  });
+  test("account theme survives reload and verified email stays read-only", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/settings");
+    await page.getByRole("button", { name: "My account" }).click();
+    await expect(page.getByLabel("Verified email")).not.toBeEditable();
+    await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await page.reload();
+    await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
+  });
+  test("event filtering, keyboard inspection and focus return", async ({
+    page,
+  }) => {
+    await page.goto("/events");
+    const search = page.getByPlaceholder("Message or trace ID…");
+    await search.fill("missing");
+    await expect(page.getByText("No matching events")).toBeVisible();
+    await search.fill("trace1");
+    const event = page.getByRole("button", { name: "Checkout failed" });
+    await event.press("Enter");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(event).toBeFocused();
+  });
+  test("verified users skip the verification page and can collapse navigation", async ({
+    page,
+  }) => {
+    await page.goto("/verify-email");
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    await expect(
+      page.getByRole("button", { name: "Expand sidebar" }),
+    ).toHaveAttribute("aria-expanded", "false");
+    await page.getByRole("link", { name: "View alerts" }).click();
+    await expect(page.locator("h1")).toHaveText("Alerts");
+  });
+});
+
+test.describe("workspace safeguards", () => {
+  test.use({ signedIn: true });
+  test("failed refresh keeps the last dashboard and allows retry", async ({
+    page,
+  }) => {
+    await page.goto("/dashboard");
+    const service = page.getByText("Checkout API", { exact: true }).first();
+    await expect(service).toBeVisible();
+    await page.route("**/events/reports**", (route) =>
+      route.fulfill({ status: 503, json: {} }),
+    );
+    const refresh = page.getByRole("button", { name: "Refresh" });
+    await refresh.click();
+    await expect(page.getByRole("alert")).toContainText(
+      "last successful update",
+    );
+    await expect(service).toBeVisible();
+    await page.unroute("**/events/reports**");
+    await refresh.click();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  });
+  test("editing a user locks email and excludes passwords", async ({
+    page,
+  }) => {
+    await page.goto("/settings");
+    await page.getByRole("button", { name: "Edit Olivia Lee" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByLabel("Email")).toHaveAttribute("readonly", "");
+    await expect(dialog.locator("input[type=password]")).toHaveCount(0);
+  });
+  test("adding a user requires matching passwords and focuses confirmation", async ({
+    page,
+  }) => {
+    await page.goto("/settings");
+    await page.getByRole("button", { name: "Add user" }).click();
+    const dialog = page.getByRole("dialog");
+    for (const [label, value] of [
+      ["First name", "Sam"],
+      ["Last name", "Lee"],
+      ["Email", "sam@example.org"],
+      ["Password", "first-password"],
+      ["Confirm password", "other-password"],
+    ]) {
+      await dialog.getByLabel(label, { exact: true }).fill(value);
+    }
+    await dialog.locator("button[type=submit]").click();
+    await expect(dialog.getByText("Passwords do not match.")).toBeVisible();
+    await expect(dialog.getByLabel("Confirm password")).toBeFocused();
+  });
+  test("members see personal settings without workspace administration", async ({
+    page,
+  }) => {
+    await page.route("**/auth/me", (route) =>
+      route.fulfill({
+        json: {
+          id: "member",
+          email: "member@example.org",
+          first_name: "Sam",
+          last_name: "Lee",
+          role: "member",
+          email_verified_at: new Date().toISOString(),
+        },
+      }),
+    );
+    await page.goto("/settings");
+    await expect(page.getByLabel("Verified email")).toHaveValue(
+      "member@example.org",
+    );
+    await expect(page.getByRole("button", { name: "Add user" })).toHaveCount(0);
+  });
+});
+
+test("installed app and browser icons use the AD. Sentry brand", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/");
+  const manifestURL = await page
+    .locator('link[rel="manifest"]')
+    .evaluate((el) => (el as HTMLLinkElement).href);
+  const manifest = await (await request.get(manifestURL)).json();
+  expect(manifest).toMatchObject({
+    name: "AD. Sentry",
+    short_name: "AD. Sentry",
+    start_url: "../",
+  });
+  const icons = await page
+    .locator('link[rel="icon"],link[rel="apple-touch-icon"]')
+    .evaluateAll((links) =>
+      links.map((link) => (link as HTMLLinkElement).href),
+    );
+  expect(icons.length).toBeGreaterThan(0);
+  expect(manifest.icons).toHaveLength(2);
+  for (const icon of manifest.icons)
+    icons.push(new URL(icon.src, manifestURL).href);
+  for (const url of icons) {
+    const response = await request.get(url);
+    expect(response.ok(), url).toBe(true);
+    expect(response.headers()["content-type"], url).toMatch(/^image\//);
+  }
+});

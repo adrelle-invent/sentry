@@ -8,6 +8,7 @@
   "files": [],
   "references": [
     { "path": "./tsconfig.app.json" },
+    { "path": "./e2e/tsconfig.json" },
     { "path": "./tsconfig.node.json" }
   ]
 }
