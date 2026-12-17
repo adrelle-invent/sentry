@@ -652,7 +652,7 @@ function WorkspaceSettings() {
         icon={Users}
         tint="icon-box-emerald"
         title="Workspace users"
-        description="New accounts and changed addresses require verification. Find the link in the API log."
+        description="New members must verify their email before signing in. Changing an email address requires verification again."
         count={users.length}
         add="Add user"
         onAdd={() => setAction({ kind: "user" })}

@@ -27,13 +27,13 @@ Console accounts are administrator-created. Public signup is disabled. Password 
 
 Use **Settings → Workspace users** to create an account or edit one. Passwords for new accounts and admin resets require 12–128 characters. Leave the reset field blank to preserve the current password. Only an owner can reset an administrator's password. Accounts cannot delete or deactivate themselves or change their own role.
 
-### Local email verification
+### Email verification in log-only mode
 
-1. Create an active account or change its address. The API emits an `email_verification` log entry with a user ID and a signed link. An inactive account receives a link on activation if still unverified.
+1. Create an active account or change its address. The API builds a multipart email and records an `email_verification` preview with the user ID, sender, recipient, subject, signed `link`, plain `text` and rendered `html`. An inactive account receives a link on activation if still unverified.
 2. From the repository root, run `docker compose -f infra/docker-compose.yml logs --tail 100 api` and locate the entry for that user. Open the link, click **Verify email**, then sign in. The page sends the fragment token in the body of `POST /api/v1/auth/verify-email`.
 3. Links expire after 30 minutes. A correct password on an unverified account generates another link and returns HTTP 403. The first successful verification consumes all outstanding links for that account version.
 
-Verification uses the API log only, even when SMTP incident delivery is enabled. Treat the links as secrets. Restrict log access and keep verification entries out of telemetry exports. This development flow confirms access to the link without proving mailbox ownership.
+Verification uses the API log in every environment, even when SMTP is configured. To preview the layout, save the decoded `html` field to a private temporary HTML file, open it locally, then delete it. The button and fallback URL use the same signed link. Configure `FRONTEND_URL` to point at the console and `SMTP_FROM` to preview the intended sender. Treat the links as secrets. Restrict log access and keep verification entries out of telemetry exports. This development flow confirms access to the link without proving mailbox ownership.
 
 `POST /api/v1/auth/login` issues a bearer token stored in session storage for the tab. Expiry returns the user to sign-in. Signing out clears the local token. Password, email, role and activation changes invalidate existing tokens at the next authenticated request. A changed email requires verification again. No refresh tokens are issued by this flow.
 
