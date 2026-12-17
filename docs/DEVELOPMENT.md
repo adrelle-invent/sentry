@@ -13,9 +13,49 @@ Every `make up` starts PostgreSQL 18 with pgvector, Redis, Vite, FastAPI and the
 
 ## Host development
 
-For host processes use Python 3.12 with `uv sync --locked --extra archive` in server and Node 24 with `pnpm install --frozen-lockfile` in client. Start just the stores with `docker compose --env-file server/.env -f infra/docker-compose.yml up -d pgsql redis`. Use host overrides for Docker DNS names, for example `DB_HOST=127.0.0.1 REDIS_HOST=127.0.0.1 make server-dev` with default local ports. Run `make client-dev` separately.
+Use Python 3.12, uv, Node 24 and the pnpm version in [package.json](../client/package.json). From the repository root, install host dependencies.
 
-Running the host API and Vite alone leaves background processing stopped. For end-to-end ingestion use the full Compose stack. Stop conflicting host servers before starting it.
+```sh
+(cd server && uv sync --locked --extra archive)
+(cd client && pnpm install --frozen-lockfile)
+```
+
+For live editing with only the stores in Docker, stop any conflicting application containers. These commands assume the default local ports and credentials.
+
+```sh
+docker compose --env-file server/.env -f infra/docker-compose.yml up -d pgsql redis
+DB_HOST=127.0.0.1 REDIS_HOST=127.0.0.1 make server-dev
+```
+
+Run `make client-dev` in another terminal. Use full Compose for end-to-end ingestion because host API and Vite processes alone leave the workers stopped.
+
+## Database changes
+
+Use a disposable database to generate or test revisions. With the local database running and the default published port, run the following from the repository root.
+
+```sh
+DB_HOST=127.0.0.1 DB_PORT=5432 make migration-create msg="describe the change"
+```
+
+Autogeneration compares SQLAlchemy metadata with the selected database. Review both directions for unintended drops, trigger changes, indexes and lock duration. The host override above applies to that command only.
+
+**Check the target again** before running `make migrate` or `make migrate-rollback`. Both use a one-off API container with the application configuration. A downgrade can discard data. Follow the [release procedure](DEPLOYMENT-RUNBOOK.md#release-sequence) for a shared database.
+
+## Update generated files
+
+After changing a route or request or response model, run from the repository root.
+
+```sh
+make types
+git diff -- client/openapi.json client/src/schema.d.ts
+(cd client && pnpm build)
+```
+
+1. `make export-openapi` imports the app and calls `app.openapi()` through the [export script](../server/scripts/export_openapi.py). It reads the server configuration and needs no running API.
+2. `make generate-types` runs openapi-typescript against the exported schema and writes [schema.d.ts](../client/src/schema.d.ts).
+3. Review both generated files alongside [HTTP handling](../client/src/lib/http.ts) and [client operations](../client/src/lib/api.ts). Handwritten client types may need separate updates.
+
+Commit changed artifacts with the API change. The legacy `GET /v1/events/trends` alias is intentionally excluded from the schema. Use `GET /api/v1/events/trends` for new callers.
 
 ## Verification
 
@@ -26,7 +66,7 @@ Run commands from the repository root after installing host dependencies.
 | Backend logic | `make test-server` and `(cd server && .venv/bin/ruff check)` |
 | Frontend logic | `make test-client` and `(cd client && pnpm lint && pnpm build)` |
 | Console navigation and workflows | Follow the [Chromium setup](../client/README.md#release-checks), then run `(cd client && pnpm test:browser)` |
-| API contract | Follow the [schema export workflow](API-CONTRACT.md#update-generated-files) |
+| API contract | Follow the [schema export workflow](#update-generated-files) |
 | Workers, migrations and restore | Run the [disposable integration suite](DEPLOYMENT-RUNBOOK.md#verify-a-release-locally) |
 | Throughput and crash recovery | Pick a [benchmark scenario](TELEMETRY-BENCHMARK.md) |
 

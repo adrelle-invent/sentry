@@ -21,6 +21,8 @@ flowchart TD
     History -->|Verified partitions| Bucket[Object storage]
 ```
 
+The [React console](../client/src/routes/index.tsx) and producers share the [FastAPI application](../server/main.py). User sessions authorize dashboard operations. Service-scoped keys authorize submissions.
+
 ## Follow a request
 
 1. The [API](../server/main.py) validates the payload and checks the producer key against its workspace and service grants. The [Redis enqueue script](../server/core/cache.py) applies rate, memory and queue limits to the batch.
@@ -39,6 +41,32 @@ flowchart TD
 | Incident evaluation falls behind | Catch-up is bounded. Gaps break the recovery streak. |
 | A delivery provider fails | Inspect the outbox for delayed retries and failed jobs. |
 
-The [React routes](../client/src/routes/index.tsx) share a [client HTTP layer](../client/src/lib/http.ts). Console users authenticate with a workspace session. Applications use service-scoped keys. Both access the same [API contract](API-CONTRACT.md).
+## Where data lives
 
-See [pipeline behavior](TELEMETRY-PIPELINE.md), [runtime diagnostics](RELIABILITY-AND-LOGGING.md) and [local topology](../infra/docker-compose.yml).
+| Purpose | Tables | Behavior |
+| --- | --- | --- |
+| Workspace access | `workspaces`, `users`, `user_accounts` | Users belong to a workspace. Session versions allow account changes to invalidate outstanding tokens. |
+| Service configuration | `services`, `access_keys`, `access_key_services` | A key grants access to selected services. Deactivation preserves existing telemetry. |
+| Ingestion | `events`, `service_metrics` | Workspace-scoped idempotency keys protect retries. Triggers maintain UTC minute counters in the event transaction. |
+| Error investigation | `issues`, `issue_activity` | Service fingerprints group repeated failures. Activity records preserve resolution history. |
+| SLO monitoring | `incidents`, `slo_evaluations` | One unresolved incident per workspace, service and objective. The evaluation cursor belongs to the workspace. |
+| Delivery | `outbox_events` | Persisted jobs track attempts and delivery state. Published history expires only when configured. |
+| Optional history | `metrics_hour`, `metrics_day`, `issue_history`, `event_archives`, `expired_event_keys` | Compaction, archival and replay protection preserve reporting after raw data expires. |
+
+See [telemetry models](../server/modules/telemetry/models), [tenancy](../server/modules/tenancy/models.py) and [users](../server/modules/users/models.py).
+
+[Alembic revisions](../server/alembic/versions) define triggers, indexes and history views that are absent from the ORM. For a schema change, follow the [migration workflow](DEVELOPMENT.md#database-changes).
+
+### Why counters use slots
+
+Writers can contend on a single service-minute row. PostgreSQL assigns each connection one of eight slots using its backend process ID. The event stores the slot so a correction on another connection reverses the same counts. Sum across slots before computing percentages. For longer windows, include compacted data through the reporting views.
+
+## Scope and limits
+
+This project measures application-reported request completions. It accepts trace IDs for correlation. It does not discover service dependencies, instrument hosts or independently measure uptime.
+
+- **Durability.** A consumer crash and a Redis data loss have different consequences. The [recovery benchmark](TELEMETRY-BENCHMARK.md) tests the former. Measure queue loss separately before offering durability guarantees.
+- **Scale.** Current benchmarks use four service fingerprints. Test skewed traffic, many distinct errors and longer report windows before sizing a deployment.
+- **External integrations.** Local tests use controlled provider responses. Verify real mail delivery, object retention and embedding quality with representative data before enabling them.
+
+See [pipeline diagnostics](DEPLOYMENT-RUNBOOK.md#pipeline-diagnostics) to investigate delays.

@@ -43,6 +43,6 @@ Check [API readiness](http://localhost:3001/readyz) or browse [interactive API d
 | Understand ingestion and failure recovery | [Architecture](docs/ARCHITECTURE.md) |
 | Send telemetry and interpret incidents | [Pipeline guide](docs/TELEMETRY-PIPELINE.md) |
 | Measure ingestion and recovery | [Benchmarks](docs/TELEMETRY-BENCHMARK.md) |
-| Explore the scope and future experiments | [Roadmap](docs/RELIABILITY-ROADMAP.md) |
+| Deploy or troubleshoot a release | [Operations runbook](docs/DEPLOYMENT-RUNBOOK.md) |
 
 See the [documentation index](docs/README.md) for the API, database, diagnostics and deployment guides. Run `make help` for the command list.
