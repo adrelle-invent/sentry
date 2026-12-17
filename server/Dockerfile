@@ -11,13 +11,14 @@ ENV UV_LINK_MODE=copy
 
 # Install dependencies first (leveraging Docker cache layers)
 COPY pyproject.toml uv.lock ./
+ARG WITH_ARCHIVE=false
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev --no-install-project
+    uv sync --locked --no-dev $(if [ "$WITH_ARCHIVE" = true ]; then echo "--extra archive"; fi) --no-install-project
 
 # Copy application source code and install the project itself
 COPY . .
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev
+    uv sync --locked --no-dev $(if [ "$WITH_ARCHIVE" = true ]; then echo "--extra archive"; fi)
 
 # ==========================================
 # Stage 2: Minimal production runtime image

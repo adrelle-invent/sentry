@@ -20,6 +20,12 @@ dependencies = [
     "pyjwt>=2.15.1",
 ]
 
+[project.optional-dependencies]
+archive = [
+    "boto3>=1.45.2",
+    "pyarrow>=26.0.1",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=9.1.1",

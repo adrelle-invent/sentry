@@ -76,3 +76,6 @@ echo 'PASS: populated rollback, upgrade, and legacy deletion'
 run_api python -m scripts.validate_lifecycle
 run_api python -m scripts.validate_incidents
 run_api python -m scripts.validate_notifications
+if [[ ${TEST_HISTORY:-0} == 1 ]]; then
+    run_api env PYTHONPATH="${HISTORY_PYTHONPATH:-}" python -m scripts.validate_history
+fi

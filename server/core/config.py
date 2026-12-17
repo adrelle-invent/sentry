@@ -51,6 +51,10 @@ class Settings(BaseSettings):
     SMTP_USERNAME: str | None = None
     SMTP_PASSWORD: SecretStr | None = None
 
+    ARCHIVE_BUCKET: str | None = None
+    ARCHIVE_ENDPOINT: str | None = None
+    ARCHIVE_DAYS: int = Field(default=90, ge=30, le=3650)
+
     # Redis
     REDIS_HOST: str = "redis"
     REDIS_PORT: int = Field(default=6379, ge=1, le=65535)

@@ -80,6 +80,19 @@ services:
         reservations:
           memory: 128m
 
+  history_worker:
+    profiles: [history]
+    restart: unless-stopped
+    build:
+      context: ../server
+      args:
+        WITH_ARCHIVE: "true"
+    command: python -m modules.telemetry.history_worker
+    env_file:
+      - ../server/.env
+    networks:
+      - app
+
   incident_worker:
     extends:
       service: issue_auditor
