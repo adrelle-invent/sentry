@@ -5,6 +5,7 @@ from uuid import UUID
 
 import jwt
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib.exceptions import UnknownHashError
 from pydantic import (
@@ -70,10 +71,19 @@ async def login(request: Request, db: SessionDep, body: Login):
         raise UnauthorizedError("Invalid email or password")
     if user.email_verified_at is None:
         log_verification(user)
-        raise AppError(
-            "Verify your email before signing in. If you need the link, contact your workspace administrator.",
-            403,
-            "EMAIL_UNVERIFIED",
+        message = "Verify your email before signing in."
+        return JSONResponse(
+            status_code=403,
+            headers={"Cache-Control": "no-store"},
+            content={
+                "status_code": 403,
+                "message": message,
+                "errors": [{"code": "EMAIL_UNVERIFIED", "message": message}],
+                "data": {
+                    "resend_token": account_token(user, "resend_verification"),
+                    "email": user.email,
+                },
+            },
         )
     return {
         "access_token": create_access_token(
@@ -157,34 +167,44 @@ class Verification(BaseModel):
     token: SecretStr
 
 
-@auth_router.post("/verify-email")
-@limiter.limit("10/minute")
-async def verify_email(request: Request, db: TxSessionDep, body: Verification):
-    claims = decode_token(body.token.get_secret_value())
-    invalid = AppError(
-        "Invalid or expired verification link. Sign in to request another.",
-        400,
-        "INVALID_VERIFICATION",
-    )
+async def pending_user(
+    db, token: SecretStr, purpose: str, invalid: AppError
+) -> User:
+    claims = decode_token(token.get_secret_value())
     if (
         not claims
-        or claims.get("type") != "verify_email"
+        or claims.get("type") != purpose
         or not claims.get("exp")
+        or not isinstance(claims.get("version"), int)
     ):
         raise invalid
+    try:
+        user_id = UUID(str(claims.get("sub")))
+    except ValueError as exc:
+        raise invalid from exc
     user = await db.scalar(
-        select(User)
-        .where(
-            User.workspace_id == dashboard_workspace_id(),
-            User.id == UUID(claims["sub"]),
-            User.session_version == claims["version"],
-            User.is_active.is_(True),
-            User.email_verified_at.is_(None),
+        locked_account(user_id, claims["version"]).where(
+            User.email_verified_at.is_(None)
         )
-        .with_for_update()
     )
     if not user:
         raise invalid
+    return user
+
+
+@auth_router.post("/verify-email")
+@limiter.limit("10/minute")
+async def verify_email(request: Request, db: TxSessionDep, body: Verification):
+    user = await pending_user(
+        db,
+        body.token,
+        "verify_email",
+        AppError(
+            "Invalid or expired verification link. Sign in to request another.",
+            400,
+            "INVALID_VERIFICATION",
+        ),
+    )
     user.email_verified_at = datetime.now(UTC)
     return {"verified": True}
 
@@ -208,18 +228,19 @@ class AccountEmail(BaseModel):
 @auth_router.post("/resend-verification", status_code=202)
 @limiter.limit("3/minute")
 async def resend_verification(
-    request: Request, db: SessionDep, body: AccountEmail
+    request: Request, db: TxSessionDep, body: Verification
 ):
-    user = await db.scalar(
-        select(User).where(
-            User.workspace_id == dashboard_workspace_id(),
-            User.email == body.email,
-            User.is_active.is_(True),
-            User.email_verified_at.is_(None),
-        )
+    user = await pending_user(
+        db,
+        body.token,
+        "resend_verification",
+        AppError(
+            "Sign in again to request a verification link.",
+            403,
+            "RESEND_EXPIRED",
+        ),
     )
-    if user:
-        log_verification(user)
+    log_verification(user)
     return {"accepted": True}
 
 

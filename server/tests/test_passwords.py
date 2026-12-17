@@ -170,20 +170,45 @@ async def test_resend_only_previews_for_pending_accounts(account, monkeypatch):
     client, db, user = account
     preview = MagicMock()
     monkeypatch.setattr(auth, "log_verification", preview)
-    body = {"email": user.email}
+    user.password = get_password_hash("verification test password")
+    login = await client.post(
+        "login",
+        json={"email": user.email, "password": "verification test password"},
+    )
+    assert login.status_code == 403
+    data = login.json()["data"]
+    assert data["email"] == user.email
+    body = {"token": data["resend_token"]}
+    preview.reset_mock()
+    assert (await client.post("verify-email", json=body)).status_code == 400
+    assert (
+        await client.get(
+            "me", headers={"Authorization": "Bearer " + body["token"]}
+        )
+    ).status_code == 401
+    assert (
+        await client.post("resend-verification", json={"email": user.email})
+    ).status_code == 422
+    assert (
+        await client.post(
+            "resend-verification",
+            json={"token": auth.account_token(user, "verify_email")},
+        )
+    ).status_code == 403
     result = await client.post("resend-verification", json=body)
     assert result.status_code == 202
     assert result.json() == {"accepted": True}
     query = str(db.scalar.call_args.args[0].whereclause)
     for condition in (
         "users.workspace_id",
-        "users.email =",
+        "users.id =",
+        "users.session_version",
         "users.is_active IS true",
         "users.email_verified_at IS NULL",
     ):
         assert condition in query
     db.scalar.return_value = None
-    unavailable = await client.post("resend-verification", json=body)
-    assert unavailable.status_code == result.status_code
-    assert unavailable.json() == result.json()
+    assert (
+        await client.post("resend-verification", json=body)
+    ).status_code == 403
     preview.assert_called_once_with(user)
