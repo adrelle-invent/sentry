@@ -1,75 +1,29 @@
-# React + TypeScript + Vite
+# AD. Sentry frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The public site, sign-in flow and authenticated console use the same React application. The incident walkthrough on the landing page uses sample data. The console requires a verified workspace account in live mode.
 
-Currently, two official plugins are available:
+## Local development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Use Node 22.12 or newer and pnpm. Run these commands from the client directory.
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+For a standalone dev server, copy `.env.example` to `.env` and point `VITE_API_BASE_URL` at the FastAPI service. For a same-origin reverse proxy, use `/api/v1`. Restart Vite after changing environment variables. Set `VITE_APP_ENV=demo` locally to explore sample data.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Release checks
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```sh
+pnpm lint
+pnpm test run
+pnpm build
 ```
+
+Serve the contents of `dist/` at the site root over HTTPS. The repository’s Compose client runs the development server. Use a static host for a release.
+
+- Route `/api/` to FastAPI before applying any frontend fallback. Preserve the request path and authorization header.
+- Return `index.html` for browser routes such as `/issues` and `/verify-email`. Return 404 for missing assets. Revalidate HTML on each visit and cache fingerprinted files under `/assets/` as immutable.
+- Production defaults to the same-origin `/api/v1` and live authentication. To use a separate API host, set `VITE_API_BASE_URL` in the build environment and allow the site origin on the API. All Vite client variables are public. Keep credentials out of them.
+- Before releasing, sign in as a member and an administrator, reload a direct issue link, check reports against known service data, and verify that sign-out blocks protected routes. Test email verification with a disposable account. The development verification link is logged by the backend.

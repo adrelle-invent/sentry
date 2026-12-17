@@ -1,11 +1,8 @@
 import { fetchApi, http } from "./http";
 import {
   getDummyLogs,
-  getDummyLog,
   deleteDummyLog,
-  getDummyStats,
-  getDummyTrends,
-  getDummyIssues,
+  getDummyReliability,
   getDummyAuditIssues,
   exportDummyAuditPdf,
   getDummyAlerts,
@@ -45,16 +42,6 @@ export interface Reliability {
   meets_target: boolean | null;
 }
 
-export interface Stats {
-  errors_by_service?: Record<string,number>;
-  reliability?: Reliability;
-  total_count: number;
-  by_level: Record<string, number>;
-  by_service: Record<string, number>;
-  by_environment: Record<string, number>;
-  error_rate: number;
-}
-
 export interface TrendPoint {
   timestamp: string;
   info_count: number;
@@ -64,18 +51,6 @@ export interface TrendPoint {
   failures?: number;
   error_count: number;
   total_count: number;
-}
-
-export interface Issue {
-  id: string;
-  service: string;
-  level: string;
-  environment: string;
-  message: string;
-  count: number;
-  first_seen: string;
-  last_seen: string;
-  status: string;
 }
 
 export interface IssueEvidence {
@@ -345,15 +320,6 @@ export const api = {
     };
   },
 
-  getLog: async (id: string): Promise<Log> => {
-    if (isDemoMode) return getDummyLog(id);
-    const [event, services] = await Promise.all([
-      fetchApi<EventRecord>(`/events/${id}`),
-      api.getLogServices(),
-    ]);
-    return toLog(event, services);
-  },
-
   deleteLog: (id: string): Promise<{ status: string }> => {
     if (isDemoMode) {
       return deleteDummyLog(id);
@@ -364,28 +330,7 @@ export const api = {
   },
 
   getReliability: async (): Promise<Reliability | undefined> =>
-    isDemoMode ? (await getDummyStats()).reliability : fetchApi<Reliability>("/events/reliability"),
-
-  getStats: (): Promise<Stats> => {
-    if (isDemoMode) {
-      return getDummyStats();
-    }
-    return fetchApi<Stats>("/events/stats");
-  },
-
-  getTrends: (): Promise<TrendPoint[]> => {
-    if (isDemoMode) {
-      return getDummyTrends();
-    }
-    return fetchApi<TrendPoint[]>("/events/trends");
-  },
-
-  getIssues: (): Promise<Issue[]> => {
-    if (isDemoMode) {
-      return getDummyIssues();
-    }
-    return fetchApi<Issue[]>("/events/issues");
-  },
+    isDemoMode ? getDummyReliability() : fetchApi<Reliability>("/events/reliability"),
 
   annualReport: (year: number, serviceId: string) =>
     fetchApi<AnnualReport>("/events/reports/annual", {

@@ -1,8 +1,7 @@
 import type {
   Log,
-  Stats,
-  TrendPoint,
-  Issue,
+  Reliability,
+  PaginatedLogs,
   AuditIssue,
   Alert,
   Report,
@@ -16,9 +15,6 @@ const minutesAgo = (mins: number) =>
   new Date(now.getTime() - mins * 60 * 1000).toISOString();
 const hoursAgo = (hours: number) =>
   new Date(now.getTime() - hours * 60 * 60 * 1000).toISOString();
-const daysAgo = (days: number) =>
-  new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
-
 // In-memory dummy logs collection with interactive mutations
 const initialLogs: Log[] = [
   // Trace 1: Checkout cascade failure (trc_92a18d)
@@ -365,145 +361,12 @@ const initialLogs: Log[] = [
 // Live in-memory copy that can be modified via create/delete during demo
 let liveLogs: Log[] = [...initialLogs];
 
-// Dummy stats derived from rich distribution
-export const getDummyStats = async (): Promise<Stats> => {
-  // Small simulated latency for natural UI transitions
-  await new Promise((resolve) => setTimeout(resolve, 80));
-
+export const getDummyReliability = async (): Promise<Reliability> => {
   const total = liveLogs.length;
-  const by_level: Record<string, number> = {};
-  const by_service: Record<string, number> = {};
-  const by_environment: Record<string, number> = {};
-
-  liveLogs.forEach((l) => {
-    by_level[l.level] = (by_level[l.level] || 0) + 1;
-    by_service[l.service] = (by_service[l.service] || 0) + 1;
-    by_environment[l.environment] = (by_environment[l.environment] || 0) + 1;
-  });
-
-  const errorCount = (by_level["ERROR"] || 0) + (by_level["CRITICAL"] || 0);
-  const errorRate = total > 0 ? Number(((errorCount / total) * 100).toFixed(2)) : 0;
-
-  return {
-    total_count: 14892 + total, // Realistic scale combined with active logs
-    by_level: {
-      INFO: 13410 + (by_level["INFO"] || 0),
-      WARNING: 982 + (by_level["WARNING"] || 0),
-      ERROR: 420 + (by_level["ERROR"] || 0),
-      CRITICAL: 80 + (by_level["CRITICAL"] || 0),
-    },
-    by_service: {
-      gateway: 6240 + (by_service["gateway"] || 0),
-      "auth-service": 3810 + (by_service["auth-service"] || 0),
-      "payment-api": 2940 + (by_service["payment-api"] || 0),
-      "billing-engine": 1120 + (by_service["billing-engine"] || 0),
-      "notification-worker": 782 + (by_service["notification-worker"] || 0),
-      "inventory-service": 540 + (by_service["inventory-service"] || 0),
-    },
-    by_environment: {
-      production: 12640 + (by_environment["production"] || 0),
-      staging: 2252 + (by_environment["staging"] || 0),
-    },
-    error_rate: errorRate || 3.36,
-  };
-};
-
-// 24-hour dynamic hourly trend points
-export const getDummyTrends = async (): Promise<TrendPoint[]> => {
-  await new Promise((resolve) => setTimeout(resolve, 80));
-
-  const trends: TrendPoint[] = [];
-  const current = new Date();
-
-  // Pattern of realistic traffic over 24 hours
-  const baseCurves = [
-    42, 35, 28, 22, 19, 25, 45, 85, 140, 210, 260, 295, 310, 285, 270, 290,
-    320, 310, 280, 230, 180, 140, 95, 60,
-  ];
-
-  for (let i = 23; i >= 0; i--) {
-    const d = new Date(current.getTime() - i * 60 * 60 * 1000);
-    const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:00`;
-
-    const hourIdx = (d.getHours() + 24) % 24;
-    const baseTotal = baseCurves[hourIdx] + Math.floor(Math.random() * 20);
-    const errorCount = Math.floor(baseTotal * 0.035) + (hourIdx === 16 ? 12 : 1);
-    const warningCount = Math.floor(baseTotal * 0.07) + (hourIdx === 14 ? 8 : 2);
-    const infoCount = baseTotal - errorCount - warningCount;
-
-    trends.push({
-      timestamp: dateStr,
-      info_count: Math.max(1, infoCount),
-      warning_count: Math.max(0, warningCount),
-      error_count: Math.max(0, errorCount),
-      total_count: baseTotal,
-    });
-  }
-
-  return trends;
-};
-
-// Recurring issues for Dashboard
-export const getDummyIssues = async (): Promise<Issue[]> => {
-  await new Promise((resolve) => setTimeout(resolve, 80));
-
-  return [
-    {
-      id: "iss_01",
-      service: "payment-api",
-      level: "CRITICAL",
-      environment: "production",
-      message: "Database connection timeout on pool-size 50 while acquiring transaction lock",
-      count: 42,
-      first_seen: daysAgo(2),
-      last_seen: minutesAgo(7),
-      status: "UNRESOLVED",
-    },
-    {
-      id: "iss_02",
-      service: "auth-service",
-      level: "ERROR",
-      environment: "production",
-      message: "Rate limit exceeded: 5 failed login attempts in 60s",
-      count: 28,
-      first_seen: daysAgo(1),
-      last_seen: minutesAgo(14),
-      status: "INVESTIGATING",
-    },
-    {
-      id: "iss_03",
-      service: "inventory-service",
-      level: "ERROR",
-      environment: "production",
-      message: "Deadlock detected while waiting for lock in table inventory_items",
-      count: 17,
-      first_seen: daysAgo(3),
-      last_seen: minutesAgo(24),
-      status: "UNRESOLVED",
-    },
-    {
-      id: "iss_04",
-      service: "gateway",
-      level: "WARNING",
-      environment: "production",
-      message: "Downstream latency exceeded SLA threshold (p99 > 850ms)",
-      count: 14,
-      first_seen: daysAgo(4),
-      last_seen: hoursAgo(1),
-      status: "RESOLVED",
-    },
-    {
-      id: "iss_05",
-      service: "notification-worker",
-      level: "WARNING",
-      environment: "production",
-      message: "Outbound webhook delivery delayed: customer endpoint returned 429",
-      count: 9,
-      first_seen: daysAgo(1),
-      last_seen: minutesAgo(50),
-      status: "INVESTIGATING",
-    },
-  ];
+  const errors = liveLogs.filter(({ level }) => level === "ERROR" || level === "CRITICAL").length;
+  const percent = total ? (100 * (total - errors)) / total : null;
+  const target = 99;
+  return { total, errors, percent, target, meets_target: percent === null ? null : percent >= target };
 };
 
 // Comprehensive Reliability Audit Issues for /issues page
@@ -829,16 +692,6 @@ export const getDummyReports = async (period: ReportPeriod, serviceId?: string):
   };
 };
 
-// Logs methods for Logs Explorer
-export interface PaginatedLogs {
-  data: Log[];
-  limit: number;
-  offset: number;
-  next: string | null;
-  prev: string | null;
-  total: number;
-}
-
 export const getDummyLogs = async (
   service?: string,
   level?: string,
@@ -859,15 +712,6 @@ export const getDummyLogs = async (
     prev: null,
     total: filtered.length,
   };
-};
-
-export const getDummyLog = async (id: string): Promise<Log> => {
-  await new Promise((resolve) => setTimeout(resolve, 40));
-  const log = liveLogs.find((l) => l.id === id);
-  if (!log) {
-    throw new Error(`Log with id ${id} not found`);
-  }
-  return log;
 };
 
 export const deleteDummyLog = async (id: string): Promise<{ status: string }> => {
