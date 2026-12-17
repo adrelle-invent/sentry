@@ -1,10 +1,26 @@
+import type { ReactNode } from "react";
 import MetricGrid from "@/components/MetricGrid";
 import { compliance } from "@/lib/compliance";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, Target, Activity, Siren, Server } from "lucide-react";
-import type { Report, ServiceReport, IncidentPage } from "@/lib/api";
+import type { Report, ServiceReport, Measurements } from "@/lib/api";
 import { canManage, useSession } from "@/lib/session";
 import { routes } from "@/routes/manifest";
+
+type ServiceSummary = Pick<
+  ServiceReport,
+  "service_id" | "name" | "environment" | "objectives"
+> & {
+  current: Pick<
+    Measurements,
+    | "requests"
+    | "success_percent"
+    | "latency_percent"
+    | "success_met"
+    | "latency_met"
+    | "budget_used_percent"
+  >;
+};
 
 function Metric({
   value,
@@ -31,14 +47,14 @@ function ServiceRow({
   service,
   defaults,
 }: {
-  service: ServiceReport;
+  service: ServiceSummary;
   defaults: Report["objectives"];
 }) {
   const { current, name, environment, objectives = defaults } = service;
   const status = compliance(current);
   const used = current.budget_used_percent;
   return (
-    <div className="grid grid-cols-2 gap-4 px-5  py-4 text-sm lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto] lg:items-center">
+    <div className="grid grid-cols-2 gap-4 px-5 py-4 text-sm lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto] lg:items-center">
       <div className="min-w-0">
         <h3 className="text-sm font-semibold break-words">{name}</h3>
         <span className="text-xs text-neutral-foreground">
@@ -95,10 +111,16 @@ function ServiceRow({
 
 export default function ServiceObjectives({
   report,
-  incidents,
+  activeIncidents,
+  action,
 }: {
-  report: Report;
-  incidents: IncidentPage;
+  report: {
+    services: ServiceSummary[];
+    objectives: Report["objectives"];
+    current: Pick<Measurements, "requests" | "failures">;
+  };
+  activeIncidents: number | string;
+  action?: ReactNode;
 }) {
   const user = useSession();
   const { services, current } = report;
@@ -129,10 +151,10 @@ export default function ServiceObjectives({
     },
     {
       label: "Active incidents",
-      value: incidents.items.length + (incidents.has_more ? "+" : ""),
+      value: activeIncidents,
       detail: "Open now",
       icon: Siren,
-      tone: incidents.items.length ? "text-warning" : undefined,
+      tone: activeIncidents ? "text-warning" : undefined,
     },
   ];
   return (
@@ -147,12 +169,14 @@ export default function ServiceObjectives({
               {current.failures.toLocaleString()} server failures
             </p>
           </div>
-          <Link
-            className="button button-outline button-sm"
-            to={routes.reports.path}
-          >
-            View reports <ArrowUpRight size={14} />
-          </Link>
+          {action ?? (
+            <Link
+              className="button button-outline button-sm"
+              to={routes.reports.path}
+            >
+              View reports <ArrowUpRight size={14} />
+            </Link>
+          )}
         </header>
         {!services.length ? (
           <div className="p-5 space-y-3 text-sm">
@@ -177,7 +201,9 @@ export default function ServiceObjectives({
               <span>Error budget used</span>
               <span className="w-28 text-center">SLO status</span>
             </div>
-            <div className="divide-y divide-border max-h-96 overflow-y-auto">
+            <div
+              className={`divide-y divide-border ${services.length > 3 ? "max-h-96 overflow-y-auto" : ""}`}
+            >
               {[...services]
                 .sort(
                   (a, b) =>

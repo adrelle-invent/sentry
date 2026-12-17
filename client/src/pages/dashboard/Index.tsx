@@ -1,5 +1,5 @@
 import Loading from "@/components/Loading";
-import ServiceObjectives from "./ServiceObjectives";
+import ServiceObjectives from "@/components/ServiceObjectives";
 import { useEffect, useState } from "react";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -22,7 +22,14 @@ type Snapshot = {
 export function Overview({ report, incidents, issues }: Snapshot) {
   return (
     <>
-      <ServiceObjectives report={report} incidents={incidents} />
+      <ServiceObjectives
+        report={report}
+        activeIncidents={
+          incidents.has_more
+            ? incidents.items.length + "+"
+            : incidents.items.length
+        }
+      />
       <div className="grid gap-5 lg:grid-cols-2">
         <section className="card">
           <header className="flex items-center justify-between px-5 py-3 border-b">
