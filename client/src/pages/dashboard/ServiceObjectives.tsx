@@ -1,0 +1,219 @@
+import { compliance } from "./compliance";
+import { Link } from "react-router-dom";
+import { ArrowUpRight, Target, Activity, Siren, Server } from "lucide-react";
+import type {
+  Report,
+  ServiceReport,
+  IncidentPage,
+} from "@/lib/api";
+import { canManage, useSession } from "@/lib/session";
+import { routes } from "@/routes/manifest";
+
+function Metric({
+  value,
+  target,
+  met,
+}: {
+  value: number | null;
+  target: number;
+  met: boolean | null;
+}) {
+  return (
+    <div className="tabular-nums">
+      <div
+        className={met === false ? "font-semibold text-danger" : "font-medium"}
+      >
+        {value === null ? "—" : value.toFixed(3) + "%"}
+      </div>
+      <span className="text-xs text-neutral-foreground">Target {target}%</span>
+    </div>
+  );
+}
+
+function ServiceRow({
+  service,
+  defaults,
+}: {
+  service: ServiceReport;
+  defaults: Report["objectives"];
+}) {
+  const { current, name, environment, objectives = defaults } = service;
+  const status = compliance(current);
+  const used = current.budget_used_percent;
+  return (
+    <div className="grid grid-cols-2 gap-4 px-5 py-4 text-sm md:grid-cols-[1.4fr_1fr_1fr_1fr_auto] md:items-center">
+      <div className="min-w-0">
+        <h3 className="font-semibold break-words">{name}</h3>
+        <span className="text-xs text-neutral-foreground">
+          {environment} · {current.requests.toLocaleString()} requests
+        </span>
+      </div>
+      <div>
+        <span className="md:hidden text-xs text-neutral-foreground">
+          Request success
+        </span>
+        <Metric
+          value={current.success_percent}
+          target={objectives.success_percent}
+          met={current.success_met}
+        />
+      </div>
+      <div>
+        <span className="md:hidden text-xs text-neutral-foreground">
+          Within {objectives.latency_ms} ms
+        </span>
+        <Metric
+          value={current.latency_percent}
+          target={objectives.latency_percent}
+          met={current.latency_met}
+        />
+      </div>
+      <div>
+        <span className="md:hidden text-xs text-neutral-foreground">
+          Error budget used
+        </span>
+        <p className="font-medium tabular-nums">
+          {used === null ? "—" : used.toFixed(1) + "%"}
+        </p>
+        <div
+          className="mt-2 h-1.5 rounded-full bg-muted overflow-hidden"
+          aria-hidden="true"
+        >
+          {used !== null && (
+            <div
+              className={used > 100 ? "h-full bg-danger" : "h-full bg-primary"}
+              style={{ width: Math.min(100, used) + "%" }}
+            />
+          )}
+        </div>
+      </div>
+      <span
+        className={`badge justify-self-start md:justify-self-end md:w-28 ${status === "Below target" ? "badge-danger" : status === "On target" ? "badge-success" : "badge-neutral"}`}
+      >
+        {status}
+      </span>
+    </div>
+  );
+}
+
+export default function ServiceObjectives({
+  report,
+  incidents,
+}: {
+  report: Report;
+  incidents: IncidentPage;
+}) {
+  const user = useSession();
+  const { services, current } = report;
+  const count = (label: string) =>
+    services.filter((s) => compliance(s.current) === label).length;
+  const below = count("Below target");
+  const missing = count("No data");
+  const cards = [
+    {
+      label: "Services",
+      value: services.length,
+      detail: missing + " without data",
+      icon: Server,
+    },
+    {
+      label: "On target",
+      value: count("On target"),
+      detail: "Both SLOs met",
+      icon: Target,
+    },
+    {
+      label: "Below target",
+      value: below,
+      detail: "One or more SLOs missed",
+      icon: Activity,
+    },
+    {
+      label: "Active incidents",
+      value: incidents.items.length + (incidents.has_more ? "+" : ""),
+      detail: "Open now",
+      icon: Siren,
+    },
+  ];
+  return (
+    <>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {cards.map(({ label, value, detail, icon: Icon }) => (
+          <div key={label} className="card p-4 gap-1">
+            <div className="flex items-center justify-between text-sm font-medium">
+              {label}
+              <Icon className="text-neutral-foreground shrink-0" size={16} />
+            </div>
+            <strong className="text-2xl tracking-tight tabular-nums">
+              {value}
+            </strong>
+            <span className="text-xs text-neutral-foreground">{detail}</span>
+          </div>
+        ))}
+      </div>
+      <section className="card">
+        <header className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b">
+          <div>
+            <h2 className="font-semibold">Service objectives</h2>
+            <p className="card-description">
+              {current.requests.toLocaleString()} eligible requests ·{" "}
+              {current.failures.toLocaleString()} server failures
+            </p>
+          </div>
+          <Link
+            className="button button-outline button-sm"
+            to={routes.reports.path}
+          >
+            View reports <ArrowUpRight size={14} />
+          </Link>
+        </header>
+        {!services.length ? (
+          <div className="p-5 space-y-3 text-sm">
+            <p>
+              Register a service to track request success and latency against
+              its objectives.
+            </p>
+            {canManage(user) ? (
+              <Link to={routes.settings.path} className="button button-primary">
+                Set up services
+              </Link>
+            ) : (
+              <p>Ask your workspace administrator to add a service.</p>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="hidden md:grid grid-cols-[1.4fr_1fr_1fr_1fr_auto] gap-4 px-5 py-2 bg-muted/50 text-xs font-medium text-neutral-foreground">
+              <span>Service</span>
+              <span>Request success</span>
+              <span>Within {report.objectives.latency_ms} ms</span>
+              <span>Error budget used</span>
+              <span className="w-28 text-center">SLO status</span>
+            </div>
+            <div className="divide-y divide-border max-h-96 overflow-y-auto">
+              {[...services]
+                .sort(
+                  (a, b) =>
+                    Number(compliance(b.current) === "Below target") -
+                    Number(compliance(a.current) === "Below target"),
+                )
+                .map((service) => (
+                  <ServiceRow
+                    key={service.service_id}
+                    service={service}
+                    defaults={report.objectives}
+                  />
+                ))}
+            </div>
+            {missing > 0 && (
+              <p className="text-sm px-5 py-3 border-t text-neutral-foreground">
+                Services need eligible HTTP request completions before SLOs can
+                be evaluated.
+              </p>
+            )}
+          </>
+        )}
+      </section>
+    </>
+  );
+}

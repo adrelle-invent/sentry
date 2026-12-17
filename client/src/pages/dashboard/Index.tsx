@@ -1,3 +1,4 @@
+import ServiceObjectives from "./ServiceObjectives";
 import { useEffect, useState } from "react";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -17,50 +18,13 @@ type Snapshot = {
   issues: AuditIssue[];
   at: Date;
 };
-const rate = (value: number | null) =>
-  value === null ? "No data" : value.toFixed(3) + "%";
-
 export function Overview({ report, incidents, issues }: Snapshot) {
-  const { current } = report;
   return (
     <>
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-        {[
-          [
-            "Eligible requests",
-            current.requests.toLocaleString(),
-            current.failures.toLocaleString() + " server failures",
-          ],
-          [
-            "Request success",
-            rate(current.success_percent),
-            "2xx and 3xx responses",
-          ],
-          ["Within 500 ms", rate(current.latency_percent), "Eligible requests"],
-          [
-            "Active incidents",
-            incidents.items.length + (incidents.has_more ? "+" : ""),
-            "Currently open",
-          ],
-        ].map(([label, value, hint]) => (
-          <div className="card p-4 gap-1" key={label}>
-            <span className="text-sm font-medium">{label}</span>
-            <strong className="text-xl lg:text-2xl font-semibold tracking-tight tabular-nums break-words">
-              {value}
-            </strong>
-            <span className="text-xs text-neutral-foreground">{hint}</span>
-          </div>
-        ))}
-      </div>
-      {!current.events && (
-        <div className="card-well text-sm">
-          No events recorded in the past 24 hours. Check the service and its API
-          key, then send a request completion.
-        </div>
-      )}
-      <div className="grid gap-5 xl:grid-cols-2">
+      <ServiceObjectives report={report} incidents={incidents} />
+      <div className="grid gap-5 lg:grid-cols-2">
         <section className="card">
-          <header className="card-header flex-row items-center justify-between">
+          <header className="flex items-center justify-between px-5 py-3 border-b">
             <h2 className="card-title">Active incidents</h2>
             <Link
               className="button button-ghost button-sm"
@@ -69,7 +33,7 @@ export function Overview({ report, incidents, issues }: Snapshot) {
               Timeline <ArrowUpRight size={14} />
             </Link>
           </header>
-          <div className="card-content divide-y divide-border">
+          <div className="px-5 py-2 divide-y divide-border">
             {incidents.items.length === 0 && (
               <p className="text-sm text-neutral-foreground">
                 No open incidents.
@@ -98,7 +62,7 @@ export function Overview({ report, incidents, issues }: Snapshot) {
           </div>
         </section>
         <section className="card">
-          <header className="card-header flex-row items-center justify-between">
+          <header className="flex items-center justify-between px-5 py-3 border-b">
             <h2 className="card-title">Open issues</h2>
             <Link
               className="button button-ghost button-sm"
@@ -107,7 +71,7 @@ export function Overview({ report, incidents, issues }: Snapshot) {
               View issues <ArrowUpRight size={14} />
             </Link>
           </header>
-          <div className="card-content divide-y divide-border">
+          <div className="px-5 py-2 divide-y divide-border">
             {!issues.length && (
               <p className="text-sm text-neutral-foreground">No open issues.</p>
             )}
@@ -131,53 +95,7 @@ export function Overview({ report, incidents, issues }: Snapshot) {
           </div>
         </section>
       </div>
-      <EventTrend points={report.trend} />
-      <section className="card">
-        <div className="card-header flex-row justify-between items-center">
-          <h2 className="card-title">Service performance</h2>
-          <Link
-            className="button button-ghost button-sm"
-            to={routes.reports.path}
-          >
-            Reports <ArrowUpRight size={14} />
-          </Link>
-        </div>
-        <div className="card-content">
-          {!report.services.length ? (
-            <p className="text-sm text-neutral-foreground">
-              No registered services.
-            </p>
-          ) : (
-            <div className="table-container overflow-x-auto">
-              <table
-                className="table whitespace-nowrap"
-                aria-label="Service performance in the last 24 hours"
-              >
-                <thead>
-                  <tr>
-                    <th>Service</th>
-                    <th>Environment</th>
-                    <th>Requests</th>
-                    <th>Success</th>
-                    <th>Within 500 ms</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {report.services.map((s) => (
-                    <tr key={s.service_id}>
-                      <td>{s.name}</td>
-                      <td>{s.environment}</td>
-                      <td>{s.current.requests.toLocaleString()}</td>
-                      <td>{rate(s.current.success_percent)}</td>
-                      <td>{rate(s.current.latency_percent)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </section>
+      <EventTrend points={report.trend} hourly={false} />
     </>
   );
 }
@@ -190,7 +108,7 @@ export default function Dashboard() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      api.getReports("24h"),
+      api.getReports("30d"),
       api.getIncidents("active", 0),
       api.getAuditIssues({ status: "open" }),
     ])
@@ -213,10 +131,10 @@ export default function Dashboard() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Dashboard"
+        title="SLO overview"
         description={
           <>
-            Last 24 hours
+            Rolling 30 days
             {snapshot && " · Updated " + snapshot.at.toLocaleTimeString()}
           </>
         }
