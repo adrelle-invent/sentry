@@ -1,15 +1,8 @@
 import { useEffect, useState } from "react";
-import SignOutButton from "@/components/SignOutButton";
 import { api } from "@/lib/api";
 import { ApiError } from "@/lib/http";
 
-export default function ResendVerification({
-  token,
-  showLogout = false,
-}: {
-  token: string;
-  showLogout?: boolean;
-}) {
+export default function ResendVerification({ token }: { token: string }) {
   const [busy, setBusy] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState("");
@@ -59,21 +52,18 @@ export default function ResendVerification({
           {error}
         </p>
       )}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <button
-          className="button bg-foreground text-background text-xs uppercase tracking-widest font-semibold rounded-md"
-          type="button"
-          onClick={resend}
-          disabled={busy || seconds > 0}
-        >
-          {busy
-            ? "Requesting…"
-            : seconds
-              ? `Resend in ${seconds}s`
-              : "Resend Verification Email"}
-        </button>
-        {showLogout && <SignOutButton label="Log out" inline />}
-      </div>
+      <button
+        className="button w-full bg-foreground text-background text-xs uppercase tracking-widest font-semibold rounded-md"
+        type="button"
+        onClick={resend}
+        disabled={busy || seconds > 0}
+      >
+        {busy
+          ? "Requesting…"
+          : seconds
+            ? `Resend in ${seconds}s`
+            : "Resend Verification Email"}
+      </button>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import AppLogo from "@/components/AppLogo";
+import SignOutButton from "@/components/SignOutButton";
 import ResendVerification from "./ResendVerification";
 import { useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
@@ -66,23 +66,26 @@ export default function VerifyEmail() {
 
   if (pending) {
     return (
-      <main className="min-h-dvh flex flex-col items-center justify-center gap-6 px-4 py-10">
-        <AppLogo />
-        <section className="card w-full max-w-md p-6 shadow-md gap-4">
-          <h1 className="sr-only">Verify email</h1>
-          <p className="text-sm text-neutral-foreground leading-5">
-            Before continuing, please verify your email address using the link
-            {state.email && (
-              <>
-                {" "}
-                for <strong className="break-all">{state.email}</strong>
-              </>
-            )}
-            . If you need a new link, you can request one below.
-          </p>
-          <ResendVerification token={resendToken} showLogout />
-        </section>
-      </main>
+      <PublicShell navigation={<SignOutButton label="Log out" />}>
+        <div className="flex flex-1 items-center justify-center px-4 py-10">
+          <section className="card w-full max-w-md p-6 shadow-md gap-4">
+            <h1 className="text-2xl font-semibold tracking-tight">
+              Verify email
+            </h1>
+            <p className="text-sm text-neutral-foreground leading-5">
+              Before continuing, please verify your email address using the link
+              {state.email && (
+                <>
+                  {" "}
+                  for <strong className="break-all">{state.email}</strong>
+                </>
+              )}
+              . If you need a new link, you can request one below.
+            </p>
+            <ResendVerification token={resendToken} />
+          </section>
+        </div>
+      </PublicShell>
     );
   }
 
