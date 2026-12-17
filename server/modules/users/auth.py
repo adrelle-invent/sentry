@@ -33,8 +33,10 @@ from core.security import (
 from modules.telemetry.dashboard import dashboard_workspace_id
 from modules.users.enums import UserRole
 from modules.users.models import User
+from modules.users.verification_email import verification_email
 
 logger = get_logger(__name__)
+ACCOUNT_LINK_MINUTES = 30
 
 auth_router = APIRouter(prefix="/auth")
 bearer = HTTPBearer(auto_error=False)
@@ -69,7 +71,7 @@ async def login(request: Request, db: SessionDep, body: Login):
     if user.email_verified_at is None:
         log_verification(user)
         raise AppError(
-            "Verify your email first. A fresh link was written to the API log.",
+            "Verify your email before signing in. If you need the link, contact your workspace administrator.",
             403,
             "EMAIL_UNVERIFIED",
         )
@@ -126,7 +128,7 @@ def account_token(user: User, purpose: str) -> str:
             "type": purpose,
             "sub": str(user.id),
             "version": user.session_version,
-            "exp": datetime.now(UTC) + timedelta(minutes=30),
+            "exp": datetime.now(UTC) + timedelta(minutes=ACCOUNT_LINK_MINUTES),
         },
         settings.APP_KEY.get_secret_value(),
         algorithm=settings.JWT_ALGORITHM,
@@ -135,10 +137,19 @@ def account_token(user: User, purpose: str) -> str:
 
 def log_verification(user: User):
     token = account_token(user, "verify_email")
+    link = f"{settings.FRONTEND_URL.rstrip('/')}/verify-email#token={token}"
+    message = verification_email(user.email, link, ACCOUNT_LINK_MINUTES)
+    # Verification stays log-only, even when SMTP is enabled for other mail.
     logger.info(
         "email_verification",
         user_id=str(user.id),
-        link=f"{settings.FRONTEND_URL.rstrip('/')}/verify-email#token={token}",
+        delivery="log",
+        sender=str(message["From"]),
+        recipient=str(message["To"]),
+        subject=str(message["Subject"]),
+        link=link,
+        text=message.get_body(("plain",)).get_content(),
+        html=message.get_body(("html",)).get_content(),
     )
 
 

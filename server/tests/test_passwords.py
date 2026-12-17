@@ -115,3 +115,52 @@ async def test_recovery_requires_delivery_outside_local(account, monkeypatch):
         await client.post("forgot-password", json={"email": user.email})
     ).status_code == 503
     db.scalar.assert_not_awaited()
+
+
+async def test_verification_preview_and_confirmation(account, monkeypatch):
+    client, db, user = account
+    monkeypatch.setattr(settings, "APP_ENV", "production")
+    monkeypatch.setattr(
+        settings, "FRONTEND_URL", "https://console.example.org/"
+    )
+    monkeypatch.setattr(settings, "SMTP_HOST", "smtp.example.org")
+    monkeypatch.setattr(settings, "SMTP_FROM", "support@example.org")
+    smtp = MagicMock()
+    monkeypatch.setattr("core.mail.smtplib.SMTP", smtp)
+    log = MagicMock()
+    monkeypatch.setattr(auth, "logger", log)
+    user.password = get_password_hash("verification test password")
+    response = await client.post(
+        "login",
+        json={"email": user.email, "password": "verification test password"},
+    )
+    assert response.status_code == 403
+    assert "API log" not in response.text
+    smtp.assert_not_called()
+    log.info.assert_called_once()
+    assert log.info.call_args.args == ("email_verification",)
+    preview = log.info.call_args.kwargs
+    assert preview["delivery"] == "log"
+    assert preview["recipient"] == user.email
+    assert preview["sender"] == settings.SMTP_FROM
+    assert "Verify" in preview["subject"]
+    link = preview["link"]
+    assert link.startswith("https://console.example.org/verify-email#token=")
+    assert link not in response.text
+    assert link in preview["text"]
+    assert preview["html"].count(f'href="{link}"') == 2
+    assert f">{link}</a>" in preview["html"]
+    for part in ("text", "html"):
+        assert "30 minutes" in preview[part]
+    payload = {"token": link.split("#token=")[1]}
+    assert user.email_verified_at is None
+    assert (await client.post("verify-email", json=payload)).json() == {
+        "verified": True
+    }
+    assert user.email_verified_at is not None
+    query = db.scalar.call_args.args[0]
+    assert "users.email_verified_at IS NULL" in str(query)
+    assert "FOR UPDATE" in str(query)
+    db.scalar.return_value = None
+    assert (await client.post("verify-email", json=payload)).status_code == 400
+    smtp.assert_not_called()
