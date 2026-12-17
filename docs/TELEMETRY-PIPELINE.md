@@ -13,7 +13,29 @@ curl --fail-with-body "$SENTRY_URL/api/v1/events" \
 
 The API reads the active key, expiration and service assignments from PostgreSQL once per request. It rejects a mixed unauthorized batch before Redis receives any of it. Revocation takes effect on the next lookup. Already accepted entries still drain. A database outage can prevent fresh authorization even while Redis is online. Keep retry keys stable.
 
-Live sign-in uses `POST /api/v1/auth/login` with email and password. The browser stores its bearer token in session storage for the tab. Sign-out removes the local token. The server checks the current user, workspace and role when authorizing administrators. Owners and admins can manage users and API keys, modify services and delete events. Read-only telemetry endpoints still assume a trusted dashboard network. Keep them private.
+### Console authentication
+
+Apply `alembic upgrade head` before deploying the API and workers. Migration `396e92d05cf4` adds an account session version. Existing sessions must sign in again. The migration preserves existing verification timestamps. Set `FRONTEND_URL` to the browser-facing origin, defaulting to `http://localhost:3000`.
+
+Console accounts are administrator-created. Public signup and self-service password recovery are disabled. In live mode, the dashboard checks `GET /api/v1/auth/me` before rendering. Dashboard data, PDF exports, heartbeat streaming and the legacy trends alias require an active, verified workspace account. Only the two event submission endpoints accept service API keys. The welcome, login and verification pages remain public. `VITE_APP_ENV=demo` uses sample data without granting API access.
+
+| Role | Console permissions |
+| --- | --- |
+| Member | View telemetry, issues, incidents and reports, inspect fixes and manage personal notifications |
+| Admin | Member access plus issue transitions, event deletion, service and API-key management, and member account administration |
+| Owner | Admin access plus privileged account administration and role grants |
+
+Use **Settings → Workspace users** to create an account or edit one. Passwords for new accounts and admin resets require 12–128 characters. Leave the reset field blank to preserve the current password. Only an owner can reset an administrator's password. Accounts cannot delete or deactivate themselves or change their own role.
+
+### Local email verification
+
+1. Create an active account or change its address. The API emits an `email_verification` log entry with a user ID and a signed link. An inactive account receives a link on activation if still unverified.
+2. From the repository root, run `docker compose -f infra/docker-compose.yml logs --tail 100 api` and locate the entry for that user. Open the link, click **Verify email**, then sign in. The page sends the fragment token in the body of `POST /api/v1/auth/verify-email`.
+3. Links expire after 30 minutes. A correct password on an unverified account generates another link and returns HTTP 403. The first successful verification consumes all outstanding links for that account version.
+
+Verification uses the API log only, even when SMTP incident delivery is enabled. Treat the links as secrets. Restrict log access and keep verification entries out of telemetry exports. This development flow confirms access to the link without proving mailbox ownership.
+
+`POST /api/v1/auth/login` issues a bearer token stored in session storage for the tab. Expiry returns the user to sign-in. Signing out clears the local token. Password, email, role and activation changes invalidate existing tokens at the next authenticated request. A changed email requires verification again. No refresh tokens are issued by this flow.
 
 For the local seed owner, run `make migrate-seed` after migrations. The script prompts for a password of at least 12 characters when creating the owner or replacing the old default hash. Noninteractive runs can supply `SEED_USER_PASSWORD` through the process environment. Sign in as `test@example.com`. Existing custom passwords are left alone.
 
