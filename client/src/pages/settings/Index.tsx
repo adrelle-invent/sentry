@@ -1,3 +1,4 @@
+import PasswordInput from "@/components/PasswordInput";
 import Loading from "@/components/Loading";
 import PageHeader from "@/components/PageHeader";
 import { useSession } from "@/lib/session";
@@ -287,13 +288,13 @@ function Fields({ editor, services }: { editor: Editor; services: Service[] }) {
           defaultValue={user?.email}
         />
       </label>
-      <label className="form-group">
-        <span className="form-label">{user ? "Reset password (optional)" : "Password"}</span>
-        <input name="password" type="password" autoComplete="new-password"
-          required={!user} minLength={12} maxLength={128} className="form-input"
+      <div className="form-group">
+        <label htmlFor="member-password" className="form-label">{user ? "Reset password (optional)" : "Password"}</label>
+        <PasswordInput name="password" id="member-password" autoComplete="new-password"
+          required={!user} minLength={12} maxLength={128}
           placeholder={user ? "Leave blank to keep current password" : "At least 12 characters"} />
         {user && <span className="card-description">A new password signs this user out of all sessions.</span>}
-      </label>
+      </div>
       <label className="form-group">
         <span className="form-label">Role</span>
         <select
