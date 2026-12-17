@@ -164,6 +164,36 @@ export interface BurnSignal {
   rates: Record<"5" | "30" | "60" | "360", number | null>;
 }
 
+export interface AnnualReport {
+  year: number;
+  events: number;
+  requests: number;
+  failures: number;
+  success_percent: number | null;
+  latency_percent: number | null;
+  opened: number;
+  recovered: number;
+  issue_count: number;
+  occurrences: number;
+  issues: {
+    id: string;
+    title: string;
+    service: string;
+    status: string;
+    occurrences: number;
+  }[];
+}
+
+export interface RelatedFix {
+  id: string;
+  issue_number: number;
+  title: string;
+  status: string;
+  note: string;
+  created_at: string;
+  similarity: number;
+}
+
 export interface ServiceReport {
   objectives?: Report["objectives"];
   burn?: { success: BurnSignal; latency: BurnSignal };
@@ -350,6 +380,14 @@ export const api = {
     }
     return fetchApi<Issue[]>("/events/issues");
   },
+
+  annualReport: (year: number, serviceId: string) =>
+    fetchApi<AnnualReport>("/events/reports/annual", {
+      params: { year, service_id: serviceId || undefined },
+    }),
+
+  relatedFixes: (id: string) =>
+    fetchApi<{ ready: boolean; items: RelatedFix[] }>(`/issues/${id}/related-fixes`),
 
   getIssueHistory: (id: string, before?: number) =>
     fetchApi<IssueHistory>(`/issues/${id}/activity`, { params: { before } }),

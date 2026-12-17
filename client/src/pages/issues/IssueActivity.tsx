@@ -1,3 +1,4 @@
+import RelatedFixes from "./RelatedFixes";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, isDemoMode, type AuditIssue, type IssueHistory } from "@/lib/api";
@@ -178,6 +179,7 @@ export default function IssueActivity({ issue, onChanged }: {
           Earlier activity
         </button>
       )}
+      {history && <RelatedFixes issueId={issue.id} />}
     </section>
   );
 }

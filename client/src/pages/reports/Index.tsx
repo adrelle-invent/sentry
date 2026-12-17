@@ -1,3 +1,4 @@
+import AnnualHistory from "./AnnualHistory";
 import { useEffect, useState } from "react";
 import {
   Activity,
@@ -415,6 +416,7 @@ export default function ReportsList() {
           </span>
         )}
       </div>
+      {!isDemoMode && <AnnualHistory service={service} revision={revision} />}
       {loading ? (
         <p className="card-well text-sm" role="status">
           Loading report…
