@@ -1,0 +1,39 @@
+# VS Code REST Client. Set these environment variables before starting the editor.
+@baseUrl = http://localhost:3001
+@workspaceId = {{$processEnv SENTRY_WORKSPACE_ID}}
+@serviceId = {{$processEnv SENTRY_SERVICE_ID}}
+@accessKey = {{$processEnv SENTRY_INGEST_KEY}}
+@token = {{$processEnv SENTRY_ACCESS_TOKEN}}
+
+### Check the API and its dependencies
+GET {{baseUrl}}/readyz
+
+### Send one completion to a disposable local service
+# Change the idempotency key for each new request. Reuse it only on retry.
+POST {{baseUrl}}/api/v1/events
+Content-Type: application/json
+X-API-Key: {{accessKey}}
+
+{
+  "workspace_id": "{{workspaceId}}",
+  "service_id": "{{serviceId}}",
+  "idempotency_key": "local-checkout-001",
+  "event_type": "http.request.completed",
+  "occurred_at": "{{$datetime iso8601}}",
+  "level": "error",
+  "message": "Upstream timeout",
+  "attributes": {
+    "http_method": "POST",
+    "http_endpoint": "/checkout",
+    "http_status_code": 503,
+    "duration_ms": 1500
+  }
+}
+
+### Inspect recent events with a verified console session
+GET {{baseUrl}}/api/v1/events?cursor=start
+Authorization: Bearer {{token}}
+
+### Inspect processing lag with an administrator session
+GET {{baseUrl}}/api/v1/pipeline
+Authorization: Bearer {{token}}

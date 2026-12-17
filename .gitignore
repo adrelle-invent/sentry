@@ -17,3 +17,8 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+# Root-level tooling output
+/.pytest_cache/
+/.ruff_cache/
+/node_modules/

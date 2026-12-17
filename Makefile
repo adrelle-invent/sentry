@@ -9,6 +9,8 @@ help:
 	@echo "  make up              - Start the development stack"
 	@echo "  make down            - Stop infrastructure services"
 	@echo "  make logs            - Tail infrastructure container logs"
+	@echo "  make ps              - Show service health"
+	@echo "  make migrate-rollback - Revert the last migration on the configured database"
 	@echo "  make migrate         - Run pending database migrations (Alembic)"
 	@echo "  make migrate-seed    - Create the initial workspace and owner"
 	@echo "  make migration-create msg='description' - Generate a new Alembic migration"
@@ -40,6 +42,7 @@ migration-create:
 
 migrate-rollback:
 	$(COMPOSE) run --rm --no-deps api alembic downgrade -1
+
 migrate-seed:
 	$(COMPOSE) run --rm --no-deps api python -m scripts.seed
 
