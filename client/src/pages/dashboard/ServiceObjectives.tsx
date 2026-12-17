@@ -1,11 +1,8 @@
-import { compliance } from "./compliance";
+import MetricGrid from "@/components/MetricGrid";
+import { compliance } from "@/lib/compliance";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, Target, Activity, Siren, Server } from "lucide-react";
-import type {
-  Report,
-  ServiceReport,
-  IncidentPage,
-} from "@/lib/api";
+import type { Report, ServiceReport, IncidentPage } from "@/lib/api";
 import { canManage, useSession } from "@/lib/session";
 import { routes } from "@/routes/manifest";
 
@@ -41,15 +38,15 @@ function ServiceRow({
   const status = compliance(current);
   const used = current.budget_used_percent;
   return (
-    <div className="grid grid-cols-2 gap-4 px-5 py-4 text-sm md:grid-cols-[1.4fr_1fr_1fr_1fr_auto] md:items-center">
+    <div className="grid grid-cols-2 gap-4 px-5  py-4 text-sm lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto] lg:items-center">
       <div className="min-w-0">
-        <h3 className="font-semibold break-words">{name}</h3>
+        <h3 className="text-sm font-semibold break-words">{name}</h3>
         <span className="text-xs text-neutral-foreground">
           {environment} · {current.requests.toLocaleString()} requests
         </span>
       </div>
       <div>
-        <span className="md:hidden text-xs text-neutral-foreground">
+        <span className="lg:hidden text-xs text-neutral-foreground">
           Request success
         </span>
         <Metric
@@ -59,7 +56,7 @@ function ServiceRow({
         />
       </div>
       <div>
-        <span className="md:hidden text-xs text-neutral-foreground">
+        <span className="lg:hidden text-xs text-neutral-foreground">
           Within {objectives.latency_ms} ms
         </span>
         <Metric
@@ -68,8 +65,8 @@ function ServiceRow({
           met={current.latency_met}
         />
       </div>
-      <div>
-        <span className="md:hidden text-xs text-neutral-foreground">
+      <div className="max-lg:col-span-2">
+        <span className="lg:hidden text-xs text-neutral-foreground">
           Error budget used
         </span>
         <p className="font-medium tabular-nums">
@@ -88,7 +85,7 @@ function ServiceRow({
         </div>
       </div>
       <span
-        className={`badge justify-self-start md:justify-self-end md:w-28 ${status === "Below target" ? "badge-danger" : status === "On target" ? "badge-success" : "badge-neutral"}`}
+        className={`badge self-start lg:self-center justify-self-end max-lg:row-start-1 max-lg:col-start-2 lg:w-28 justify-center ${status === "Below target" ? "badge-danger" : status === "On target" ? "badge-success" : "badge-neutral"}`}
       >
         {status}
       </span>
@@ -121,40 +118,30 @@ export default function ServiceObjectives({
       value: count("On target"),
       detail: "Both SLOs met",
       icon: Target,
+      tone: "text-success",
     },
     {
       label: "Below target",
       value: below,
-      detail: "One or more SLOs missed",
+      detail: "Missed an SLO",
       icon: Activity,
+      tone: below ? "text-danger" : undefined,
     },
     {
       label: "Active incidents",
       value: incidents.items.length + (incidents.has_more ? "+" : ""),
       detail: "Open now",
       icon: Siren,
+      tone: incidents.items.length ? "text-warning" : undefined,
     },
   ];
   return (
     <>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {cards.map(({ label, value, detail, icon: Icon }) => (
-          <div key={label} className="card p-4 gap-1">
-            <div className="flex items-center justify-between text-sm font-medium">
-              {label}
-              <Icon className="text-neutral-foreground shrink-0" size={16} />
-            </div>
-            <strong className="text-2xl tracking-tight tabular-nums">
-              {value}
-            </strong>
-            <span className="text-xs text-neutral-foreground">{detail}</span>
-          </div>
-        ))}
-      </div>
+      <MetricGrid cards={cards} />
       <section className="card">
         <header className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b">
           <div>
-            <h2 className="font-semibold">Service objectives</h2>
+            <h2 className="card-title">Service objectives</h2>
             <p className="card-description">
               {current.requests.toLocaleString()} eligible requests ·{" "}
               {current.failures.toLocaleString()} server failures
@@ -183,7 +170,7 @@ export default function ServiceObjectives({
           </div>
         ) : (
           <>
-            <div className="hidden md:grid grid-cols-[1.4fr_1fr_1fr_1fr_auto] gap-4 px-5 py-2 bg-muted/50 text-xs font-medium text-neutral-foreground">
+            <div className="hidden lg:grid grid-cols-[1.4fr_1fr_1fr_1fr_auto] gap-4 px-5 py-2 bg-muted/50 text-xs font-medium text-neutral-foreground">
               <span>Service</span>
               <span>Request success</span>
               <span>Within {report.objectives.latency_ms} ms</span>

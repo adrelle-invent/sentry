@@ -136,7 +136,12 @@ export default function Dashboard() {
         description={
           <>
             Rolling 30 days
-            {snapshot && " · Updated " + snapshot.at.toLocaleTimeString()}
+            {snapshot && (
+              <span className="hidden sm:inline">
+                {" "}
+                · Updated {snapshot.at.toLocaleTimeString()}
+              </span>
+            )}
           </>
         }
       >
@@ -158,7 +163,9 @@ export default function Dashboard() {
           {snapshot && "Showing the last successful update."} Refresh to retry.
         </p>
       )}
-      {!snapshot && busy && <Loading label="Loading dashboard…" variant="overview" />}
+      {!snapshot && busy && (
+        <Loading label="Loading dashboard…" variant="overview" />
+      )}
       {snapshot && <Overview {...snapshot} />}
     </div>
   );

@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { Dialog } from "radix-ui";
 import {
   Bell,
+  PanelLeft,
+  ChevronRight,
   FileText,
   LayoutDashboard,
   LogOut,
@@ -20,38 +22,112 @@ import AppLogo from "./AppLogo";
 import ThemeToggle from "./ThemeToggle";
 
 const navigation = [
-  { to: routes.dashboard.path, label: "Dashboard", Icon: LayoutDashboard },
-  { to: routes.events.path, label: "Event explorer", Icon: ScrollText },
-  { to: routes.issues.path, label: "Issues", Icon: TriangleAlert },
-  { to: routes.incidents.path, label: "Incidents", Icon: Siren },
-  { to: routes.alerts.path, label: "Alerts", Icon: Bell },
-  { to: routes.reports.path, label: "Reports", Icon: FileText },
-  { to: routes.settings.path, label: "Settings", Icon: Settings },
+  {
+    group: "Monitor",
+    to: routes.dashboard.path,
+    label: "SLO overview",
+    Icon: LayoutDashboard,
+  },
+  {
+    group: "Monitor",
+    to: routes.incidents.path,
+    label: "Incidents",
+    Icon: Siren,
+  },
+  {
+    group: "Monitor",
+    to: routes.reports.path,
+    label: "Reports",
+    Icon: FileText,
+  },
+  {
+    group: "Investigate",
+    to: routes.issues.path,
+    label: "Issues",
+    Icon: TriangleAlert,
+  },
+  {
+    group: "Investigate",
+    to: routes.events.path,
+    label: "Event explorer",
+    Icon: ScrollText,
+  },
+  { group: "Workspace", to: routes.alerts.path, label: "Alerts", Icon: Bell },
+  {
+    group: "Workspace",
+    to: routes.settings.path,
+    label: "Settings",
+    Icon: Settings,
+  },
 ];
 
-function Navigation({ close }: { close?: () => void }) {
+function Navigation({
+  close,
+  compact = false,
+}: {
+  close?: () => void;
+  compact?: boolean;
+}) {
   const user = useSession();
   return (
-    <nav aria-label="Workspace" className="sidebar-content">
-      <ul className="sidebar-menu">
-        {navigation
-          .filter(({ to }) => to !== routes.settings.path || canManage(user))
-          .map(({ to, label, Icon }) => (
-            <li key={to}>
-              <NavLink
-                to={to}
-                onClick={close}
-                className={({ isActive }) =>
-                  `sidebar-item${isActive ? " active" : ""}`
-                }
-              >
-                <Icon size={16} aria-hidden="true" />
-                {label}
-              </NavLink>
-            </li>
-          ))}
-      </ul>
-    </nav>
+    <>
+      <nav aria-label="Workspace" className="sidebar-content space-y-6">
+        {["Monitor", "Investigate", "Workspace"].map((group) => (
+          <div key={group}>
+            <h2
+              className={
+                compact
+                  ? "sr-only"
+                  : "px-3 mb-2 text-[11px] uppercase tracking-wider font-semibold text-neutral-foreground"
+              }
+            >
+              {group}
+            </h2>
+            <ul className="sidebar-menu">
+              {navigation
+                .filter(
+                  (item) =>
+                    item.group === group &&
+                    (item.to !== routes.settings.path || canManage(user)),
+                )
+                .map(({ to, label, Icon }) => (
+                  <li key={to}>
+                    <NavLink
+                      to={to}
+                      onClick={close}
+                      title={compact ? label : undefined}
+                      className={({ isActive }) =>
+                        `sidebar-item text-sm py-2.5 ${compact ? "justify-center px-0" : ""} ${isActive ? "active" : ""}`
+                      }
+                    >
+                      <Icon size={17} aria-hidden="true" />
+                      <span className={compact ? "sr-only" : ""}>{label}</span>
+                    </NavLink>
+                  </li>
+                ))}
+            </ul>
+          </div>
+        ))}
+      </nav>
+      {user && (
+        <div
+          className="sidebar-footer flex gap-3 items-center"
+          title={user.email}
+        >
+          <span className="size-8 rounded-full shrink-0 bg-primary/10 text-primary grid place-items-center text-sm font-semibold uppercase">
+            {user.email.charAt(0)}
+          </span>
+          {!compact && (
+            <div className="min-w-0">
+              <p className="text-sm font-medium truncate">{user.email}</p>
+              <span className="text-xs capitalize text-neutral-foreground">
+                {user.role}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -90,6 +166,8 @@ function MobileMenu() {
 export default function Layout() {
   const user = useSession();
   const location = useLocation();
+  const current = navigation.find((item) => item.to === location.pathname);
+  const [compact, setCompact] = useState(false);
   return (
     <div className="app-shell h-dvh">
       <a
@@ -99,14 +177,24 @@ export default function Layout() {
         Skip to content
       </a>
       <aside className="app-shell-sidebar">
-        <div className="sidebar h-dvh md:max-lg:w-48">
+        <div
+          className={`sidebar h-dvh motion-reduce:transition-none ${compact ? "sidebar-compact" : "md:max-lg:w-52 lg:w-60"}`}
+        >
           <div className="sidebar-header">
-            <AppLogo />
+            {compact ? (
+              <Link to={routes.home.path} aria-label="AD. Sentry home">
+                <img
+                  width="30"
+                  height="30"
+                  alt=""
+                  src={import.meta.env.BASE_URL + "favicon/favicon.svg"}
+                />
+              </Link>
+            ) : (
+              <AppLogo />
+            )}
           </div>
-          <Navigation />
-          <div className="sidebar-footer text-xs text-neutral-foreground">
-            Application reliability
-          </div>
+          <Navigation compact={compact} />
         </div>
       </aside>
       <div className="app-shell-main">
@@ -115,16 +203,28 @@ export default function Layout() {
           <span className="md:hidden">
             <AppLogo />
           </span>
-          <span className="hidden md:inline text-sm font-medium text-neutral-foreground">
-            Workspace
-          </span>
+          <div className="hidden md:flex gap-3 items-center text-sm">
+            <button
+              className="button button-ghost button-icon"
+              aria-expanded={!compact}
+              aria-label={compact ? "Expand sidebar" : "Collapse sidebar"}
+              onClick={() => setCompact(!compact)}
+            >
+              <PanelLeft size={17} />
+            </button>
+            <span className="text-neutral-foreground">{current?.group}</span>
+            <ChevronRight size={14} className="text-neutral-foreground" />
+            <span className="font-medium">{current?.label}</span>
+          </div>
           <div className="ml-auto flex items-center gap-2 min-w-0">
             {isDemoMode && <span className="badge badge-warning">Demo</span>}
-            {user && (
-              <span className="hidden sm:block text-sm truncate">
-                {user.email} · {user.role}
-              </span>
-            )}
+            <Link
+              className="button button-ghost button-icon max-sm:hidden"
+              to={routes.alerts.path}
+              aria-label="View alerts"
+            >
+              <Bell size={17} />
+            </Link>
             <ThemeToggle />
             {user && (
               <button

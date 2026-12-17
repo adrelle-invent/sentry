@@ -1,3 +1,5 @@
+import MetricGrid from "@/components/MetricGrid";
+import { compliance } from "@/lib/compliance";
 import Loading from "@/components/Loading";
 import PageHeader from "@/components/PageHeader";
 import AnnualHistory from "./AnnualHistory";
@@ -32,10 +34,16 @@ const periods: Record<ReportPeriod, string> = {
 };
 
 function grade(m: Measurements) {
-  if (!m.requests) return { label: "No data", style: "badge-neutral" };
-  if (m.success_met && m.latency_met)
-    return { label: "On target", style: "badge-success" };
-  return { label: "Below target", style: "badge-destructive" };
+  const label = compliance(m);
+  return {
+    label,
+    style:
+      label === "On target"
+        ? "badge-success"
+        : label === "Below target"
+          ? "badge-danger"
+          : "badge-neutral",
+  };
 }
 
 function change(current: number | null, previous: number | null) {
@@ -68,28 +76,30 @@ function exportCsv(report: Report) {
       "Budget used %",
       "Standing",
     ],
-    ...report.services.map(({ slug, environment, current: m, objectives = report.objectives }) => [
-      slug,
-      environment,
-      report.start,
-      report.end,
-      m.events,
-      m.errors,
-      m.requests,
-      m.failures,
-      m.client_errors,
-      m.success_percent,
-      objectives.success_percent,
-      objectives.latency_ms,
-      m.latency_percent,
-      objectives.latency_percent,
-      ...[m.p50_ms, m.p95_ms, m.p99_ms].map(
-        (ms) => ms ?? (m.requests ? ">10000" : ""),
-      ),
-      m.failures_allowed,
-      m.budget_used_percent,
-      grade(m).label,
-    ]),
+    ...report.services.map(
+      ({ slug, environment, current: m, objectives = report.objectives }) => [
+        slug,
+        environment,
+        report.start,
+        report.end,
+        m.events,
+        m.errors,
+        m.requests,
+        m.failures,
+        m.client_errors,
+        m.success_percent,
+        objectives.success_percent,
+        objectives.latency_ms,
+        m.latency_percent,
+        objectives.latency_percent,
+        ...[m.p50_ms, m.p95_ms, m.p99_ms].map(
+          (ms) => ms ?? (m.requests ? ">10000" : ""),
+        ),
+        m.failures_allowed,
+        m.budget_used_percent,
+        grade(m).label,
+      ],
+    ),
   ];
   const csv = rows
     .map((row) =>
@@ -119,31 +129,30 @@ function Summary({ report }: { report: Report }) {
       icon: Activity,
       value: count(m.requests),
       detail: `${count(m.client_errors)} client errors excluded`,
-      tint: "",
     },
     {
       label: "Request success",
       icon: Target,
       value: percent(m.success_percent),
       detail: change(m.success_percent, p.success_percent),
-      tint:
+      tone:
         m.success_met === null
           ? ""
           : m.success_met
-            ? "icon-box-emerald"
-            : "icon-box-rose",
+            ? "text-success"
+            : "text-danger",
     },
     {
       label: `Within ${o.latency_ms} ms`,
       icon: Clock3,
       value: percent(m.latency_percent),
       detail: change(m.latency_percent, p.latency_percent),
-      tint:
+      tone:
         m.latency_met === null
           ? ""
           : m.latency_met
-            ? "icon-box-emerald"
-            : "icon-box-amber",
+            ? "text-success"
+            : "text-warning",
     },
     {
       label: "Error budget used",
@@ -155,8 +164,7 @@ function Summary({ report }: { report: Report }) {
       detail: m.requests
         ? `${count(m.failures)} failures · ${count(m.failures_allowed ?? 0)} allowed`
         : "No eligible requests",
-      tint:
-        (m.budget_used_percent ?? 0) > 100 ? "icon-box-rose" : "icon-box-amber",
+      tone: (m.budget_used_percent ?? 0) > 100 ? "text-danger" : "text-warning",
     },
   ];
   const eligible = report.services.filter((s) => s.current.requests);
@@ -165,20 +173,7 @@ function Summary({ report }: { report: Report }) {
   ).length;
   return (
     <>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {cards.map(({ label, icon: Icon, value, detail, tint }) => (
-          <div className="card p-4 gap-2" key={label}>
-            <div className="flex items-center justify-between gap-2">
-              <span className="card-title">{label}</span>
-              <span className={`icon-box ${tint}`}>
-                <Icon size={17} />
-              </span>
-            </div>
-            <strong className="stat-value">{value}</strong>
-            <span className="card-description">{detail}</span>
-          </div>
-        ))}
-      </div>
+      <MetricGrid cards={cards} />
       <section className="card">
         <div className="card-header">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -246,7 +241,9 @@ function Summary({ report }: { report: Report }) {
                           }
                         >
                           {percent(c.success_percent)}
-                          <div className="text-xs text-neutral-foreground">Goal {(s.objectives ?? o).success_percent}%</div>
+                          <div className="text-xs text-neutral-foreground">
+                            Goal {(s.objectives ?? o).success_percent}%
+                          </div>
                         </td>
                         <td
                           className={
@@ -256,7 +253,9 @@ function Summary({ report }: { report: Report }) {
                           }
                         >
                           {percent(c.latency_percent)}
-                          <div className="text-xs text-neutral-foreground">Goal {(s.objectives ?? o).latency_percent}%</div>
+                          <div className="text-xs text-neutral-foreground">
+                            Goal {(s.objectives ?? o).latency_percent}%
+                          </div>
                         </td>
                         <td>{latency(c.p95_ms, c.requests)}</td>
                         <td>
@@ -354,8 +353,15 @@ export default function ReportsList() {
   }, [key, period, service]);
   return (
     <div className="space-y-5">
-      <PageHeader title="Reliability reports" description={<> Request success, latency and error budgets by service.{" "}
-            {isDemoMode && "Demo data."} </>}>
+      <PageHeader
+        title="Reliability reports"
+        description={
+          <>
+            Request success, latency and error budgets by service.{" "}
+            {isDemoMode && "Demo data."}{" "}
+          </>
+        }
+      >
         <div className="flex gap-2">
           <button
             className="button button-outline"
@@ -375,7 +381,7 @@ export default function ReportsList() {
           </button>
         </div>
       </PageHeader>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="card p-4 flex-row flex-wrap items-center gap-3">
         <div className="segmented-switcher">
           {(Object.keys(periods) as ReportPeriod[]).map((id) => (
             <button
@@ -410,7 +416,6 @@ export default function ReportsList() {
           </span>
         )}
       </div>
-      {!isDemoMode && <AnnualHistory service={service} revision={revision} />}
       {loading ? (
         <Loading label="Loading report…" variant="overview" />
       ) : report ? (
@@ -420,6 +425,7 @@ export default function ReportsList() {
           {result?.error}
         </p>
       )}
+      {!isDemoMode && <AnnualHistory service={service} revision={revision} />}
     </div>
   );
 }

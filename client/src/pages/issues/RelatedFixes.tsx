@@ -43,7 +43,7 @@ export default function RelatedFixes({ issueId }: { issueId: string }) {
 
   return (
     <section className="space-y-2 border-t border-border pt-3 text-sm">
-      <h4 className="font-semibold">Fixes from similar issues</h4>
+      <h4 className="text-sm font-semibold">Fixes from similar issues</h4>
       <p className="card-description">Compare prior resolution notes from this service.</p>
       {items ? <FixList items={items} /> : (
         <button className="button button-outline button-sm" disabled={busy} onClick={search}>

@@ -1,3 +1,4 @@
+import MetricGrid from "@/components/MetricGrid";
 import EmptyState from "@/components/EmptyState";
 import Loading from "@/components/Loading";
 import { useSearchParams } from "react-router-dom";
@@ -19,7 +20,8 @@ import {
   AlertTriangle,
   Clock,
   FileDown,
-  Filter,
+  CircleAlert,
+  Info,
   RefreshCw,
   Search,
   Sparkles,
@@ -247,55 +249,48 @@ export default function IssuesList() {
       {loading ? (
         <Loading variant="metrics" label="Loading issue counts…" />
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="card p-4 flex flex-col gap-1 ">
-            <span className="text-sm font-medium">Error-free logs · 24h</span>
-            <span
-              className={`text-2xl font-semibold ${metric?.meets_target === false ? "text-danger" : "text-foreground"}`}
-            >
-              {metric?.percent == null
-                ? "No data"
-                : `${metric.percent.toFixed(3)}%`}
-            </span>
-            {metric && (
-              <span className="text-xs text-muted-foreground">
-                Target {metric.target}% · {metric.errors} errors in{" "}
-                {metric.total} events
-              </span>
-            )}
-          </div>
-          <div className="card p-4 flex flex-col gap-1 ">
-            <span className="text-sm font-medium">Critical issues shown</span>
-            <span className="text-2xl font-semibold text-danger tabular-nums">
-              {loading || loadError
-                ? "—"
-                : issues.filter((i) => i.severity === "CRI").length}
-            </span>
-          </div>
-          <div className="card p-4 flex flex-col gap-1 ">
-            <span className="text-sm font-medium">Medium issues shown</span>
-            <span className="text-2xl font-semibold text-warning tabular-nums">
-              {loading || loadError
-                ? "—"
-                : issues.filter((i) => i.severity === "MED").length}
-            </span>
-          </div>
-          <div className="card p-4 flex flex-col gap-1 ">
-            <span className="text-sm font-medium">Low issues shown</span>
-            <span className="text-2xl font-semibold text-success tabular-nums">
-              {loading || loadError
-                ? "—"
-                : issues.filter((i) => i.severity === "LOW").length}
-            </span>
-          </div>
-        </div>
+        <MetricGrid
+          cards={[
+            {
+              label: "Error-free logs",
+              value:
+                metric?.percent == null
+                  ? "No data"
+                  : metric.percent.toFixed(3) + "%",
+              detail: metric
+                ? `24h · Target ${metric.target}%`
+                : "Last 24 hours",
+              icon: Activity,
+            },
+            ...(
+              [
+                ["CRI", "Critical", AlertTriangle, "text-danger"],
+                ["MED", "Medium", CircleAlert, "text-warning"],
+                ["LOW", "Low", Info, "text-primary"],
+              ] as const
+            ).map(([key, label, icon, tone]) => {
+              const matches = issues.filter((item) => item.severity === key);
+              return {
+                label,
+                icon,
+                tone,
+                value: loadError ? "—" : matches.length,
+                detail: loadError
+                  ? "Unavailable"
+                  : matches.filter((item) => item.status === "open").length +
+                    " open",
+              };
+            }),
+          ]}
+        />
       )}
 
       {/* Explorer Filtering Row */}
       <div className="card p-4 flex flex-col gap-4 bg-card border border-border">
         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-          <Filter className="h-3.5 w-3.5" />
-          <span>Search & Filters</span>
+          <h2 className="card-title normal-case tracking-normal text-foreground">
+            Filters
+          </h2>
           <div
             className="segmented-switcher ml-auto"
             role="group"
@@ -324,7 +319,7 @@ export default function IssuesList() {
               aria-label="Issue ID"
               value={searchId}
               onChange={(e) => setSearchId(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 text-sm rounded bg-card border border-border text-foreground focus:outline-none focus:border-primary font-mono"
+              className="form-input pl-9"
             />
           </div>
 
@@ -333,7 +328,7 @@ export default function IssuesList() {
             aria-label="Severity"
             value={severityFilter}
             onChange={(e) => setSeverityFilter(e.target.value)}
-            className="w-full px-3 py-1.5 text-sm rounded bg-card border border-border text-foreground focus:outline-none focus:border-primary"
+            className="form-select"
           >
             <option value="">All Severities</option>
             <option value="CRI">Critical (CRI)</option>
@@ -346,7 +341,7 @@ export default function IssuesList() {
             aria-label="Category"
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="w-full px-3 py-1.5 text-sm rounded bg-card border border-border text-foreground focus:outline-none focus:border-primary"
+            className="form-select"
           >
             <option value="">All Categories</option>
             <option value="DI">Data Integrity (DI)</option>
@@ -364,11 +359,12 @@ export default function IssuesList() {
               aria-label="Endpoint"
               value={endpointFilter}
               onChange={(e) => setEndpointFilter(e.target.value)}
-              className="w-full px-3 py-1.5 text-sm rounded bg-card border border-border text-foreground focus:outline-none focus:border-primary"
+              className="form-input pr-9"
             />
             {endpointFilter && (
               <button
                 type="button"
+                aria-label="Clear endpoint"
                 onClick={() => setEndpointFilter("")}
                 className="absolute right-3 top-2 text-muted-foreground hover:text-foreground"
               >

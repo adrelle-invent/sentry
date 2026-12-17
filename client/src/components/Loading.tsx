@@ -7,7 +7,15 @@ export default function Loading({
   variant = "rows",
 }: {
   label: string;
-  variant?: "page" | "session" | "overview" | "metrics" | "rows" | "inline";
+  variant?:
+    | "welcome"
+    | "auth"
+    | "page"
+    | "session"
+    | "overview"
+    | "metrics"
+    | "rows"
+    | "inline";
 }) {
   const page = variant === "page" || variant === "session";
   const metrics = page || variant === "metrics" || variant === "overview";
@@ -18,6 +26,25 @@ export default function Loading({
     >
       <span className="sr-only">{label}</span>
       <div aria-hidden="true" className="space-y-5 motion-safe:animate-pulse">
+        {variant === "welcome" && (
+          <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-8 lg:grid-cols-2 lg:py-24 items-center">
+            <div className="space-y-6">
+              <Block size="h-4 w-48" />
+              <Block size="h-28 w-full" />
+              <Block size="h-16 w-4/5" />
+              <Block size="h-10 w-40" />
+            </div>
+            <Block size="h-96 w-full" />
+          </div>
+        )}
+        {variant === "auth" && (
+          <div className="mx-auto max-w-md p-6 mt-24 space-y-5">
+            <Block size="h-7 w-1/2" />
+            <Block size="h-10 w-full" />
+            <Block size="h-10 w-full" />
+            <Block size="h-10 w-full" />
+          </div>
+        )}
         {page && (
           <div className="space-y-2">
             <Block size="h-7 w-44" />
@@ -35,22 +62,26 @@ export default function Loading({
             ))}
           </div>
         )}
-        {variant !== "metrics" && (
-          <div
-            className={variant === "inline" ? "divide-y" : "card px-5 divide-y"}
-          >
-            {Array.from({ length: variant === "inline" ? 3 : 5 }, (_, i) => (
-              <div key={i} className="flex items-center gap-4 py-4">
-                <Block size="size-8 shrink-0" />
-                <div className="flex-1 space-y-2">
-                  <Block size={i % 2 ? "w-2/5 h-3" : "w-1/3 h-3"} />
-                  <Block size="h-3 w-3/5" />
+        {variant !== "metrics" &&
+          variant !== "welcome" &&
+          variant !== "auth" && (
+            <div
+              className={
+                variant === "inline" ? "divide-y" : "card px-5 divide-y"
+              }
+            >
+              {Array.from({ length: variant === "inline" ? 3 : 5 }, (_, i) => (
+                <div key={i} className="flex items-center gap-4 py-4">
+                  <Block size="size-8 shrink-0" />
+                  <div className="flex-1 space-y-2">
+                    <Block size={i % 2 ? "w-2/5 h-3" : "w-1/3 h-3"} />
+                    <Block size="h-3 w-3/5" />
+                  </div>
+                  <Block size="w-16 h-5" />
                 </div>
-                <Block size="w-16 h-5" />
-              </div>
-            ))}
-          </div>
-        )}
+              ))}
+            </div>
+          )}
       </div>
     </div>
   );
