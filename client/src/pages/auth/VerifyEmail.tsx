@@ -68,23 +68,31 @@ export default function VerifyEmail() {
     return (
       <PublicShell>
         <div className="flex flex-1 flex-col gap-4 items-center justify-center px-4 py-10">
-          <section className="card w-full max-w-md p-6 shadow-md gap-4">
-            <h1 className="text-2xl font-semibold tracking-tight">
-              Verify email
-            </h1>
-            <p className="text-sm text-neutral-foreground leading-5">
-              Before continuing, please verify your email address using the link
-              {state.email && (
-                <>
-                  {" "}
-                  for <strong className="break-all">{state.email}</strong>
-                </>
-              )}
-              . If you need a new link, you can request one below.
-            </p>
-            <ResendVerification token={resendToken} />
+          <section className="card w-full max-w-md shadow-sm">
+            <div className="p-6 space-y-4">
+              <h1 className="text-2xl font-semibold tracking-tight">
+                Verify email
+              </h1>
+              <p className="text-sm text-neutral-foreground leading-5">
+                Before continuing, please verify your email address using the
+                link
+                {state.email && (
+                  <>
+                    {" "}
+                    for{" "}
+                    <strong className="[overflow-wrap:anywhere]">
+                      {state.email}
+                    </strong>
+                  </>
+                )}
+                . If you need a new link, you can request one below.
+              </p>
+              <ResendVerification token={resendToken} />
+            </div>
+            <footer className="flex items-center justify-center gap-1 border-t bg-muted/30 px-6 py-2 text-sm text-neutral-foreground">
+              Wrong account? <SignOutButton label="Log out" />
+            </footer>
           </section>
-          <SignOutButton label="Log out" />
         </div>
       </PublicShell>
     );

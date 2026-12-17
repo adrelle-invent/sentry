@@ -109,8 +109,13 @@ function Navigation({
         ))}
       </nav>
       {user && (
-        <div className="sidebar-footer flex flex-col gap-3">
-          <div className="flex gap-3 items-center" title={user.email}>
+        <div
+          className={`sidebar-footer flex items-center gap-2 ${compact ? "flex-col px-2" : "px-4"}`}
+        >
+          <div
+            className="flex gap-2 items-center min-w-0 flex-1"
+            title={user.email}
+          >
             <span className="size-8 rounded-full shrink-0 bg-primary/10 text-primary grid place-items-center text-sm font-semibold uppercase">
               {user.email.charAt(0)}
             </span>
@@ -123,7 +128,7 @@ function Navigation({
               </div>
             )}
           </div>
-          <SignOutButton compact={compact} />
+          <SignOutButton iconOnly />
         </div>
       )}
     </>
@@ -147,7 +152,9 @@ function MobileMenu() {
           aria-describedby={undefined}
         >
           <div className="sidebar-header">
-            <Dialog.Title className="font-semibold">Workspace</Dialog.Title>
+            <Dialog.Title className="text-base font-semibold">
+              Workspace
+            </Dialog.Title>
             <Dialog.Close
               className="button button-ghost button-icon"
               aria-label="Close navigation"
