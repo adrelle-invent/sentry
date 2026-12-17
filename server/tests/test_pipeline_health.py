@@ -1,4 +1,6 @@
+from collections import Counter
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
@@ -10,9 +12,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from core.cache import Cache, get_cache
 from core.database import get_db
 from main import app
+from modules.telemetry import heartbeat
 from modules.telemetry.incident_worker import completed_through
-from modules.telemetry.models.incident import Evaluation
+from modules.telemetry.models.incident import Evaluation, Incident
 from modules.telemetry.models.outbox import OutboxStatus
+from modules.telemetry.models.service import Service
 from modules.telemetry.services import incidents
 from modules.users.auth import require_admin
 
@@ -109,3 +113,38 @@ async def test_catchup_is_bounded_and_duplicate_ticks_are_ignored(monkeypatch):
         True,
     ]
     assert cursor.evaluated_at == end
+
+
+def test_gap_breaks_recovery_even_if_next_minute_is_healthy():
+    active = Incident(target=Decimal("99.9"), healthy_checks=4, timeline=[])
+    windows = {1: Counter(requests=20), 5: Counter(requests=100)}
+    end = datetime(2026, 1, 1, 13, tzinfo=UTC)
+    change = incidents.transition(
+        active, Service(), "success", windows, end, consecutive=False
+    )
+    assert change is None
+    assert active.resolved_at is None
+    assert active.healthy_checks == 1
+
+
+async def test_local_worker_progress_survives_redis_outage(
+    monkeypatch, tmp_path
+):
+    marker = tmp_path / "progress"
+    client = AsyncMock()
+    client.set.side_effect = [RedisError("offline"), True]
+    monkeypatch.setattr(heartbeat, "MARKER", marker)
+    monkeypatch.setattr(heartbeat, "redis", client)
+    monkeypatch.setattr(heartbeat, "_last", -float("inf"))
+    clock = iter([0, 1, 60])
+    monkeypatch.setattr(heartbeat, "monotonic", lambda: next(clock))
+
+    await heartbeat.heartbeat("events_consumer")
+    assert marker.exists()
+    await heartbeat.heartbeat("events_consumer")
+    client.set.assert_awaited_once()
+    await heartbeat.heartbeat("events_consumer")
+    assert client.set.await_count == 2
+    client.set.assert_awaited_with(
+        "worker:alive:events_consumer", "1", ex=heartbeat.TTL
+    )

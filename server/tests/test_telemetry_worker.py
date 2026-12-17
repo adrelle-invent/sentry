@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 import pytest
 from httpx import ASGITransport, AsyncClient
 from redis.exceptions import ConnectionError as RedisConnectionError
-from sqlalchemy.exc import DataError, OperationalError
+from sqlalchemy.exc import DataError, IntegrityError, OperationalError
 
 from core.cache import get_cache
 from main import app
@@ -205,3 +205,26 @@ async def test_validate_before_enqueue(ingestion, event, bad):
     response = await client.post("events/batch", json={"events": events})
     assert response.status_code == 422
     cache.xadd_batch.assert_not_called()
+
+
+async def test_integrity_failure_keeps_delivery_pending(store, event):
+    db, factory = store
+    db.execute.side_effect = [
+        db.execute.return_value,
+        IntegrityError("INSERT", {}, Exception()),
+    ]
+    redis = AsyncMock()
+    with pytest.raises(IntegrityError):
+        await process_entry(redis, factory, [("1", entry(event))])
+    redis.execute_command.assert_not_awaited()
+
+
+async def test_partial_receipt_cannot_confirm_a_batch(ingestion, event):
+    client, cache = ingestion
+    cache.xadd_batch.return_value = ["1-0"]
+    response = await client.post(
+        "events/batch",
+        json={"events": [event, dict(event, idempotency_key="second")]},
+    )
+    assert response.status_code == 503
+    assert response.json()["errors"][0]["code"] == "QUEUE_UNAVAILABLE"
