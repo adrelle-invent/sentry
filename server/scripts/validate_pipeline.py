@@ -190,6 +190,18 @@ async def main():
         async with factory.begin() as db:
             (await db.get(Service, service)).status = "active"
         assert await redis.xlen("events") == 0
+        # Preload the counter so this check never races a one-second window.
+        counter = "ingest:rate:127.0.0.1"
+        await redis.set(counter, settings.INGEST_REQUESTS_PER_SECOND, ex=60)
+        try:
+            limited = await client.post(
+                "events/batch", json={"events": [valid]}
+            )
+            assert limited.status_code == 429, limited.text
+            assert limited.json()["errors"][0]["code"] == "INGEST_LIMIT"
+            assert await redis.xlen("events") == 0
+        finally:
+            await redis.delete(counter)
         # Force a real connection failure without affecting the stream.
         async with Redis(
             host="127.0.0.1",

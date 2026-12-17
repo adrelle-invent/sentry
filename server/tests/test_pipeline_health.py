@@ -31,8 +31,12 @@ async def dependencies(monkeypatch):
         yield client, db, redis
 
 
-async def test_liveness_is_independent_of_readiness(dependencies):
+async def test_liveness_is_independent_of_readiness(dependencies, monkeypatch):
     client, db, redis = dependencies
+    limiter = app.state.limiter
+    monkeypatch.setattr(limiter, "enabled", True)
+    hit = MagicMock(return_value=False)
+    monkeypatch.setattr(limiter.limiter, "hit", hit)
     redis.eval.return_value = 1
     assert (await client.get("/readyz")).status_code == 200
     redis.eval.return_value = 0
@@ -41,7 +45,10 @@ async def test_liveness_is_independent_of_readiness(dependencies):
     assert (await client.get("/readyz")).status_code == 503
     db.scalar.side_effect = SQLAlchemyError()
     assert (await client.get("/readyz")).status_code == 503
-    assert (await client.get("/healthz")).status_code == 200
+    live = await client.get("/healthz")
+    assert live.status_code == 200
+    assert live.json() == {"status": "healthy"}
+    hit.assert_not_called()
 
 
 async def test_pipeline_requires_admin_and_reports_age(
