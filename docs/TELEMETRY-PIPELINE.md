@@ -146,6 +146,50 @@ Regressions, new fatal issues and the first crossing of ten occurrences enqueue 
 
 AI analysis is disabled by default. Set `ISSUE_AI_MODEL`, `ISSUE_AI_API_KEY` and optionally `ISSUE_AI_BASE_URL` in the worker environment to opt in. The default adapter uses OpenAI-compatible chat completions and JSON output. Other providers can implement `IssueAnalyzer`. Only the issue title, endpoint without query string, method, severity and occurrence count enter the prompt. Titles and paths may contain sensitive data. Redact these upstream before enabling external inference. Analysis runs on new issues and first threshold crossings. No automatic historical backfill runs. AI output cannot change counts, priority, alert decisions or the error-free metric.
 
+## History and verified expiry
+
+The history worker is opt-in. With the worker stopped, raw events remain in PostgreSQL. Apply `alembic upgrade head` before starting updated services. The migration creates reporting views and changes statement triggers. Schedule it during low traffic and take a backup. Downgrade refuses to drop populated rollups or archive manifests.
+
+### Enable the worker
+
+1. Provision a dedicated private S3-compatible bucket. Grant the worker read, write and delete access only to the `events/v1/` prefix. Use an unversioned bucket or configure cleanup for noncurrent versions. Deleting a key alone can leave old versions behind.
+2. Set `ARCHIVE_BUCKET` and optionally `ARCHIVE_ENDPOINT` and `ARCHIVE_DAYS` in the worker environment. Use the normal AWS credential chain and region. Keep credentials scoped to the worker. The Compose services share a server environment file, so avoid putting cloud secrets there.
+3. From the repository root run `docker compose -f infra/docker-compose.yml --profile history up -d --build history_worker`. For a local process run `uv run --extra archive python -m modules.telemetry.history_worker` from `server`. Only this worker and the restore tool require PyArrow and boto3.
+
+The worker holds one advisory lock per workspace across each pass. It moves at most 4,096 rows per counter tier per pass. It uploads up to 5,000 eligible events from a single UTC day per partition. An idle worker waits a minute. Monitor `history_batch_failed`, oldest eligible raw event, pending manifests, replay key volume and object storage usage. Repeated provider failures leave the source rows in PostgreSQL.
+
+### Retention and replay
+
+- Requests and logs become eligible at seven days. Error and fatal events become eligible at 30 days once assigned to an issue. All ages use occurrence time. Late arrivals enter the next eligible batch.
+- An archive contains event, workspace, service and issue IDs, occurrence time, level, request flag, status and duration. It excludes messages, paths, trace IDs, idempotency keys and arbitrary attributes. Each partition uses Parquet with Zstandard compression and a content-addressed key. It supports offline analysis of the retained fields. It cannot reconstruct the original payload.
+- Before upload, the worker records a pending manifest. It downloads the object and checks SHA-256, row count and schema. A final transaction locks and compares the projected source rows, stores replay keys and daily issue counts, redacts expired latest issue evidence, verifies the manifest and deletes just those rows. Ordinary correction deletes still subtract counters. Issue titles, fingerprints, resolution notes and other issue metadata have separate lifetimes.
+- Objects expire by default 90 days after the newest occurrence in the partition. Daily partitioning can extend an individual record's lifetime by less than one day plus cleanup lag. `ARCHIVE_DAYS` accepts 30 through 3,650 for new partitions. Expiry includes abandoned uploads. Keep the bucket and prefix stable while manifests exist. Remove tenant objects before deleting a workspace, since its manifest rows cascade.
+- Replay keys remain in PostgreSQL for 90 days after raw expiry, independent of object retention. Replayed keys are suppressed within the insert transaction. A replay after this window can count again. Monitor this table at sustained ingestion rates.
+- Seven-day minute counters move into hourly rows with packed minute fragments for exact rolling windows. After 90 days, hourly totals move into permanent UTC daily counters. Each move deletes source deltas and adds them to the next tier in one statement. New late deltas remain visible immediately. Reports use `metric_minutes` for both current and preceding windows. All-time stats use `metric_totals`. For issue history, add expired counts in `issue_history` to grouped live events. The issue's lifetime count already includes both.
+
+### Inspect and recover a partition
+
+Use a workspace-scoped query to choose a current manifest and measure compressed bytes per event.
+
+```sql
+SELECT object_key, row_count, byte_count, byte_count::numeric / row_count AS bytes_per_event
+FROM event_archives
+WHERE workspace_id = :workspace_id AND verified_at IS NOT NULL
+  AND expired_at IS NULL AND expires_at > now()
+ORDER BY verified_at DESC LIMIT 20;
+```
+
+From `server` run `uv run --extra archive python -m scripts.restore_archive WORKSPACE_UUID OBJECT_KEY recovered.parquet` with database and bucket read access. The command checks the workspace, manifest, checksum, schema and row count before creating a new file. It leaves live ingestion and counters untouched.
+
+Run the complete disposable replay from the repository root.
+
+```sh
+docker build --build-arg WITH_ARCHIVE=true -t sentry-history-test server
+API_IMAGE=sentry-history-test TEST_HISTORY=1 bash infra/test-workers.sh
+```
+
+The replay uses real PostgreSQL, Redis and Parquet with an in-memory object store. It checks exact 7-day and 30-day boundaries, interrupted uploads, corrupted downloads, replay after deletion, late arrivals, redacted evidence, tenant-scoped restore and cleanup. The optional backend archive test also exercises the S3 adapter with a stubbed client.
+
 ## Verification and rollout
 
 Run `bash infra/test-workers.sh` from the repository root with Docker and a built API image. Set `API_IMAGE` if the image name differs from `infra-api`. The test creates loopback-only PostgreSQL and Redis containers, migrates up, down and up, then runs the pipeline with simulated notification and AI providers. The delivery replay uses a mocked SMTP transport and simulates a lost worker by expiring its claim. It also checks user preferences, cross-workspace access and duplicate delivery keys.

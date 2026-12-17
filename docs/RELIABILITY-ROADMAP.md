@@ -27,9 +27,10 @@ Keep Dashboard for current health. Add service objectives to service detail. Sta
 | Area | Present in the working tree | Remaining work |
 | --- | --- | --- |
 | [HTTP ingestion](../server/modules/telemetry/router.py) | Service-scoped API keys, single and batch routes, schema validation, whole-batch rejection and mixed-batch tests | Count rejections separately from worker discards |
-| [Event processing](../server/modules/telemetry/worker.py) | Redis consumer groups, PostgreSQL persistence and deduplication, pending work recovery | Quantify loss and recovery under faults. Define replay behavior after expiry |
+| [Event processing](../server/modules/telemetry/worker.py) | Redis consumer groups, PostgreSQL persistence and deduplication, pending work recovery | Quantify loss and recovery under faults and profile the replay key index at scale |
 | [Issue grouping](../server/modules/telemetry/services/issue_service.py) | Grouping, status filters, versioned resolution history, admin controls and automatic regressions | Similarity lookup across different fingerprints |
-| [Metrics](../server/modules/telemetry/services/metrics.py) | Transactional counter slots, per-service objectives, shared burn signals, scheduled [incident evaluation](../server/modules/telemetry/services/incidents.py), timelines and reports | Durable rollups |
+| [Metrics](../server/modules/telemetry/services/metrics.py) | Transactional counter slots, per-service objectives, shared burn signals, scheduled [incident evaluation](../server/modules/telemetry/services/incidents.py), timelines, reports and durable rollups | Measure historical report costs across many services |
+| [History](../server/modules/telemetry/history_worker.py) | Opt-in verified Parquet archives, UTC rollups, issue counts and replay protection | Validate a real storage provider and measure retained bytes per event |
 | [Delivery](../server/modules/telemetry/outbox_worker.py) | Transactional incident and regression notifications, personal preferences, in-app and SMTP delivery, shared log and Twilio issue alerts | Validate real SMTP delivery and tune thresholds with representative traffic |
 | [Historical search](../server/modules/telemetry/models/issue.py) | Nullable 1,536-dimensional issue vector and keyword search in the router | Populate vectors, query neighbors, display fixes from related issues and evaluate relevance |
 
@@ -83,18 +84,16 @@ Use the existing outbox for degradation, recovery and regression. Store per-user
 
 ### Retention and archival
 
-| Data | Proposed retention |
+| Data | Default retention with history enabled |
 | --- | --- |
 | Raw requests and logs | 7 days in PostgreSQL |
 | Raw errors | 30 days in PostgreSQL |
-| Archived raw events | 90 days total from occurrence, configurable |
+| Redacted event partitions | 90 days total from occurrence, configurable |
 | Minute and hourly service counters | 7 and 90 days respectively |
 | Daily service counters and per-issue counts | Long-term |
 | Issues, bounded redacted samples, resolutions and incidents | Long-term with their workspace |
 
-Start with 90 days total and measure compressed bytes per event before considering three years. Keep embeddings tied to the source record. Use UTC partitions, redacted Parquet with Zstandard compression and S3-compatible storage. Verify row counts and checksums, record a durable manifest and retry safely before expiring source rows. Test late events and interrupted uploads with shortened retention periods.
-
-**Expiry must preserve reporting.** The [current migration](../server/alembic/versions/f812db7a51ee_service_metrics.py) subtracts minute counts on deletion. Separate retention expiry from corrections before pruning. Build durable hourly and daily counters, query non-overlapping time ranges and reconcile against raw totals. Retain enough resolution for the rolling 30-day report. Preserve a deduplication record for the supported replay window or reject older replays explicitly.
+The [history worker](TELEMETRY-PIPELINE.md#history-and-verified-expiry) is opt-in. It checks the downloaded checksum, schema and row count before expiring the source rows. Replay keys survive for 90 days after raw expiry. Normal corrections still subtract counts. Minute fragments in hourly rows preserve exact report boundaries until daily compaction. Measure compressed bytes per event before extending object retention.
 
 ## Implementation sequence
 
@@ -104,7 +103,7 @@ Start with 90 days total and measure compressed bytes per event before consideri
 | 1. Issue recovery (implemented) | Resolve, undo, reopen, notes, history and exact recurrence | Four events stay resolved. A fifth in-window reopens once. Duplicate, stale, concurrent and unauthorized actions pass tests |
 | 2. Reliability monitoring (implemented) | Service overrides, shared burn rules and incident timeline | [Concurrent replay](../server/scripts/validate_incidents.py) covers low traffic, escalation, target changes, independent objectives, missing minutes, recovery and recurrence |
 | 3. Delivery (implemented) | In-app and email preferences through the outbox | [Delivery replay](../server/scripts/validate_notifications.py) checks recipient isolation, duplicate fanout, expired lease reclamation and simulated SMTP failure and retry |
-| 4. History | Durable rollups, verified archives and expiry | Compare 30-day reports and issue totals before and after expiry. Restore a sample partition |
+| 4. History (implemented) | Durable rollups, verified archives and expiry | [History replay](../server/scripts/validate_history.py) compares rolling reports and issue totals, restores verified partitions and exercises upload failure, late events and replay |
 | 5. Similar fixes and reports | Contextual vector retrieval, then historical insights | Test known paraphrases against unrelated issues. Verify annual totals from a seeded year without raw events |
 
 ### Scaling experiment across phases
