@@ -79,8 +79,10 @@ async def test_admin_writes_reject_refresh_tokens(access_client, path):
 
     db.begin = MagicMock(return_value=AsyncMock())
     token = create_refresh_token(uuid4())
-    response = await client.delete(
-        f"{path}/{uuid4()}", headers={"Authorization": f"Bearer {token}"}
+    response = await client.request(
+        "PATCH" if path == "services" else "DELETE",
+        f"{path}/{uuid4()}",
+        headers={"Authorization": f"Bearer {token}"},
     )
     assert response.status_code == 401
     db.delete.assert_not_awaited()

@@ -74,7 +74,9 @@ export function Timeline({
 }
 
 export default function Incidents() {
-  const [status, setStatus] = useState<"active" | "resolved">("active");
+  const [status, setStatus] = useState<"active" | "paused" | "resolved">(
+    "active",
+  );
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState<IncidentPage>();
   const [failed, setFailed] = useState(false);
@@ -112,10 +114,14 @@ export default function Incidents() {
     <div className="space-y-5">
       <PageHeader
         title="Incidents"
-        description="Error budget burn at each transition. Updates every minute."
+        description={
+          status === "paused"
+            ? "Reactivating a service resumes evaluation of its open incidents."
+            : "Error budget burn at each transition. Updates every minute."
+        }
       >
         <div className="segmented-switcher">
-          {(["active", "resolved"] as const).map((tab) => (
+          {(["active", "paused", "resolved"] as const).map((tab) => (
             <button
               key={tab}
               className={
@@ -124,7 +130,11 @@ export default function Incidents() {
               aria-pressed={status === tab}
               onClick={() => select(tab, 0)}
             >
-              {tab === "active" ? "Active" : "Resolved"}
+              {tab === "active"
+                ? "Active"
+                : tab === "paused"
+                  ? "Paused"
+                  : "Resolved"}
             </button>
           ))}
         </div>
@@ -137,18 +147,13 @@ export default function Incidents() {
       )}
       {page?.items.length === 0 && (
         <section className="card">
-          <EmptyState
-            icon={Siren}
-            title={
-              status === "active"
-                ? "No active incidents"
-                : "No resolved incidents"
-            }
-          >
+          <EmptyState icon={Siren} title={`No ${status} incidents`}>
             <p>
               {status === "active"
                 ? "Incidents open when a service burns its error budget too quickly across both alert windows."
-                : "Incidents move here after consecutive healthy checks."}
+                : status === "paused"
+                  ? "Open incidents pause while their service is inactive."
+                  : "Incidents move here after consecutive healthy checks."}
             </p>
             <Link
               className="button button-outline button-sm mt-4"

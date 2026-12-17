@@ -120,6 +120,16 @@ async def main():
         ]
         await sample(13, 1000000, 500000)
         assert (await history())["success"]["id"] != first["id"]
+        async with factory.begin() as db:
+            service = await db.get(Service, sid)
+            service.status = ServiceStatus.inactive
+        await check(14)
+        assert not await history()
+        assert "success" in await history("paused")
+        async with factory.begin() as db:
+            service = await db.get(Service, sid)
+            service.status = ServiceStatus.active
+        assert "success" in await history()
     print(
         "PASS concurrent incident replay, target snapshots, sparse traffic, escalation, recovery and recurrence"
     )

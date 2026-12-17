@@ -225,6 +225,9 @@ async def main():
             assert (
                 await client.post("events/batch", json={"events": rows})
             ).status_code == 503
+        assert (await client.delete(f"services/{service}")).status_code == 405
+        async with factory.begin() as db:
+            (await db.get(Service, service)).status = "inactive"
         await redis.xadd("events", {"payload": b"\xff"})
         entries = await redis.xreadgroup(
             GROUP_NAME, "test", {"events": ">"}, count=1
@@ -244,6 +247,8 @@ async def main():
             assert (
                 await db.scalar(select(func.count()).select_from(Event)) == 1000
             )
+        async with factory.begin() as db:
+            (await db.get(Service, service)).status = "active"
         counts = await asyncio.gather(
             run_issue_audit_once(factory), run_issue_audit_once(factory)
         )

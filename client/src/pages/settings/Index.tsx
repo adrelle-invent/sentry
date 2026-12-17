@@ -467,37 +467,26 @@ function WorkspaceSettings() {
     try {
       if (action.kind === "service") {
         const service = action.item;
-        if (service && action.remove) {
-          await api.deleteService(service.id);
-          setServices((prev) => prev.filter((s) => s.id !== service.id));
-          setKeys((prev) =>
-            prev.map((k) => ({
-              ...k,
-              service_ids: k.service_ids.filter((id) => id !== service.id),
-            })),
-          );
-        } else {
-          const body = {
-            name: field("name"),
-            slug: field("slug") || undefined,
-            success_target: field("success_target")
-              ? Number(field("success_target"))
-              : null,
-            latency_target: field("latency_target")
-              ? Number(field("latency_target"))
-              : null,
-            environment: field("environment") as Service["environment"],
-            status: active ? ("active" as const) : ("inactive" as const),
-          };
-          const saved = service
-            ? await api.updateService(service.id, body)
-            : await api.createService({ ...body, workspace_id: workspace });
-          setServices((prev) =>
-            service
-              ? prev.map((s) => (s.id === saved.id ? saved : s))
-              : [saved, ...prev],
-          );
-        }
+        const body = {
+          name: field("name"),
+          slug: field("slug") || undefined,
+          success_target: field("success_target")
+            ? Number(field("success_target"))
+            : null,
+          latency_target: field("latency_target")
+            ? Number(field("latency_target"))
+            : null,
+          environment: field("environment") as Service["environment"],
+          status: active ? ("active" as const) : ("inactive" as const),
+        };
+        const saved = service
+          ? await api.updateService(service.id, body)
+          : await api.createService({ ...body, workspace_id: workspace });
+        setServices((prev) =>
+          service
+            ? prev.map((s) => (s.id === saved.id ? saved : s))
+            : [saved, ...prev],
+        );
       } else if (action.kind === "user") {
         const user = action.item;
         if (user && action.remove) {
@@ -592,7 +581,7 @@ function WorkspaceSettings() {
         icon={Server}
         tint=""
         title="Registered services"
-        description="Configure each source and its environment."
+        description="Edit a service to deactivate it. Queued events and history are preserved."
         count={services.length}
         add="Add service"
         onAdd={() => setAction({ kind: "service" })}
@@ -604,7 +593,6 @@ function WorkspaceSettings() {
             subtitle={s.slug}
             active={s.status === "active"}
             edit={() => setAction({ kind: "service", item: s })}
-            remove={() => setAction({ kind: "service", item: s, remove: true })}
           >
             <span
               className={`badge capitalize ${s.environment === "production" ? "badge-info" : s.environment === "staging" ? "badge-warning" : "badge-neutral"}`}
@@ -762,11 +750,7 @@ function WorkspaceSettings() {
                     <div className="dialog-content">
                       {action.remove ? (
                         <p>
-                          {verb} <strong>{name}</strong>?{" "}
-                          {action.kind === "service"
-                            ? "This removes the service from its API keys. "
-                            : ""}
-                          This cannot be undone.
+                          {verb} <strong>{name}</strong>? This cannot be undone.
                         </p>
                       ) : (
                         <Fields editor={action} services={services} />

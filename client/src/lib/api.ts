@@ -269,7 +269,7 @@ export const api = {
   inbox: () => fetchApi<Inbox>("/notifications"),
   savePreferences: (body: Preferences) =>
     fetchApi<Preferences>("/notifications/preferences", { method: "PUT", body }),
-  getIncidents: async (status: "active" | "resolved", offset: number): Promise<IncidentPage> => {
+  getIncidents: async (status: "active" | "paused" | "resolved", offset: number): Promise<IncidentPage> => {
     return fetchApi<IncidentPage>("/incidents", { params: { status, offset } });
   },
   login: (email: string, password: string) =>
@@ -403,8 +403,6 @@ export const api = {
     id: string,
     body: Partial<Pick<Service, "name" | "slug" | "environment" | "status" | "success_target" | "latency_target">>,
   ) => fetchApi<Service>(`/services/${id}`, { method: "PATCH", body }),
-  deleteService: (id: string) =>
-    fetchApi<void>(`/services/${id}`, { method: "DELETE" }),
 
   listAccessKeys: (workspaceId: string) =>
     fetchApi<AccessKey[]>("/access-keys", {

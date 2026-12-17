@@ -105,6 +105,8 @@ Apply `alembic upgrade head` from the server environment before starting the upd
 - Resolve after five consecutive minute checks below both trigger rules. Missing traffic, inactive services, skipped minutes and renewed breaches interrupt recovery. A subsequent breach creates a new incident.
 - Commit the workspace cursor and transitions together. Duplicate or older checks are ignored. After downtime the worker evaluates the latest window and skips missed checks. Late counters contribute to future windows without retroactively rewriting timelines.
 
+Deactivate services in Settings instead of deleting them. Inactive services reject new submissions but accepted events still drain. Open incidents move to `status=paused` until reactivation. Pausing does not count as recovery.
+
 Use the Incidents page or `GET /api/v1/incidents?status=active`. Select `status=resolved` for history. Filter by `service_id` and advance `offset` by 50 while `has_more` is true. Each transition records burn rates and the five-minute eligible count. Issue resolution remains independent.
 
 Run `bash infra/test-workers.sh` for the isolated migration and concurrent incident replay.

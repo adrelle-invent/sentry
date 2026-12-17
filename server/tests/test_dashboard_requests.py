@@ -165,14 +165,9 @@ async def test_service_edit_and_delete_guard(dashboard):
     for value in (0, 100, 99.9999):
         response = await client.patch(path, json={"success_target": value})
         assert response.status_code == 422
-    db.scalar.side_effect = [service, uuid4()]
-    assert (await client.delete(path)).status_code == 409
-    db.scalar.side_effect = [service, None, None, uuid4()]
-    assert (await client.delete(path)).status_code == 409
+    # Redis may still contain the first accepted batch for this service.
+    assert (await client.delete(path)).status_code == 405
     db.delete.assert_not_awaited()
-    db.scalar.side_effect = [service, None, None, None, None]
-    assert (await client.delete(path)).status_code == 204
-    db.delete.assert_awaited_once_with(service)
 
 
 async def test_key_assignment_requires_workspace_services(dashboard):

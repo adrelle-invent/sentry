@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from core.database import SessionDep
 from modules.telemetry.dashboard import dashboard_workspace_id
+from modules.telemetry.enums import ServiceStatus
 from modules.telemetry.models.incident import Incident
 from modules.telemetry.models.service import Service
 from modules.telemetry.services.incidents import HEALTHY_CHECKS
@@ -16,7 +17,7 @@ incidents_router = APIRouter()
 @incidents_router.get("/incidents")
 async def list_incidents(
     db: SessionDep,
-    status: Literal["active", "resolved"] = "active",
+    status: Literal["active", "paused", "resolved"] = "active",
     service_id: UUID | None = None,
     offset: int = Query(0, ge=0),
 ):
@@ -30,10 +31,15 @@ async def list_incidents(
     )
     if service_id:
         query = query.where(Incident.service_id == service_id)
-    if status == "active":
-        query = query.where(Incident.resolved_at.is_(None)).order_by(
-            Incident.opened_at.desc()
+    if status != "resolved":
+        expected = (
+            ServiceStatus.active
+            if status == "active"
+            else ServiceStatus.inactive
         )
+        query = query.where(
+            Incident.resolved_at.is_(None), Service.status == expected
+        ).order_by(Incident.opened_at.desc())
     else:
         query = query.where(Incident.resolved_at.is_not(None)).order_by(
             Incident.resolved_at.desc()

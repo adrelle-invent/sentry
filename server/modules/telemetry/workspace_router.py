@@ -16,10 +16,6 @@ from modules.telemetry.dashboard import (
 )
 from modules.telemetry.enums import ServiceEnvironment, ServiceStatus
 from modules.telemetry.models.access_key import AccessKey
-from modules.telemetry.models.event import Event
-from modules.telemetry.models.incident import Incident
-from modules.telemetry.models.issue import Issue
-from modules.telemetry.models.metrics import metric_totals
 from modules.telemetry.models.service import Service
 from modules.telemetry.services.access_key_service import generate_access_key
 from modules.users.auth import require_admin
@@ -175,34 +171,6 @@ async def update_service(
             service, field, service_slug(value) if field == "slug" else value
         )
     return await save_service(db, service)
-
-
-@services_router.delete(
-    "/{service_id}", dependencies=[Depends(require_admin)], status_code=204
-)
-async def delete_service(db: TxSessionDep, service_id: UUID):
-    service = await find_service(db, service_id)
-    for model in (Event, Issue, Incident):
-        if await db.scalar(
-            select(model.id).where(model.service_id == service_id).limit(1)
-        ):
-            raise HTTPException(
-                409,
-                "This service has telemetry. Set it to inactive to preserve its history.",
-            )
-    if await db.scalar(
-        select(metric_totals.c.service_id)
-        .where(
-            metric_totals.c.workspace_id == service.workspace_id,
-            metric_totals.c.service_id == service_id,
-            metric_totals.c.events > 0,
-        )
-        .limit(1)
-    ):
-        raise HTTPException(
-            409, "This service has historical metrics. Set it to inactive."
-        )
-    await db.delete(service)
 
 
 async def assigned_services(
