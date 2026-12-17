@@ -82,6 +82,7 @@ async def main():
         user = User(
             workspace_id=workspace,
             email="owner@example.org",
+            email_verified_at=datetime.now(UTC),
             password=get_password_hash(password),
             role=UserRole.owner,
             first_name="Test",
@@ -206,6 +207,7 @@ async def main():
                     ).status_code == 503
             finally:
                 app.dependency_overrides.pop(get_cache)
+        client.headers.update(admin_headers)
         assert (await client.get("events/reliability")).json()[
             "percent"
         ] is None

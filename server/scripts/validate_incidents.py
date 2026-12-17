@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from core.config import settings
 from core.database import async_session_factory as factory
+from core.security import create_access_token
 from main import app
 from modules.telemetry.dashboard import dashboard_workspace_id
 from modules.telemetry.enums import ServiceEnvironment, ServiceStatus
@@ -18,6 +19,7 @@ from modules.telemetry.models.metrics import service_metrics
 from modules.telemetry.models.service import Service
 from modules.telemetry.services.incidents import evaluate
 from modules.telemetry.services.metrics import report
+from modules.users.models import User
 
 
 async def main():
@@ -34,6 +36,7 @@ async def main():
     sid = uuid4()
     async with factory.begin() as db:
         wid = await db.scalar(select(dashboard_workspace_id()))
+        actor = await db.scalar(select(User.id).where(User.workspace_id == wid))
         db.add(
             Service(
                 id=sid,
@@ -67,6 +70,7 @@ async def main():
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test/api/v1/"
     ) as client:
+        client.headers["Authorization"] = "Bearer " + create_access_token(actor)
 
         async def history(status="active"):
             response = await client.get(

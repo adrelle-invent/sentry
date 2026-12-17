@@ -40,6 +40,7 @@ async def main():
             user = User(
                 workspace_id=wid,
                 email=f"{uuid4()}@example.org",
+                email_verified_at=datetime.now(UTC),
                 password="disabled",
                 first_name="Test",
                 last_name="Member",

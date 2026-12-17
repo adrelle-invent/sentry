@@ -50,6 +50,7 @@ async def fanout(factory, job):
             select(User.id, User.notification_preferences).where(
                 User.workspace_id == job.workspace_id,
                 User.is_active.is_(True),
+                User.email_verified_at.is_not(None),
                 User.created_at <= job.created_at,
             )
         )
@@ -123,6 +124,7 @@ async def email(factory, job):
                 User.id == job.recipient_id,
                 User.workspace_id == job.workspace_id,
                 User.is_active.is_(True),
+                User.email_verified_at.is_not(None),
             )
         )
         if not user:

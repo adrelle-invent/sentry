@@ -21,6 +21,7 @@ from modules.users.enums import UserRole
 class User(Base, UUIDMixin, TenancyMixin, TimestampMixin):
     __tablename__ = "users"
 
+    session_version: Mapped[int] = mapped_column(server_default="0")
     notification_preferences: Mapped[dict | None] = mapped_column(JSONB)
     email: Mapped[str] = mapped_column(
         String(255), unique=True, nullable=False, index=True

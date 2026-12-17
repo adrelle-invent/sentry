@@ -8,13 +8,16 @@ from httpx import ASGITransport, AsyncClient
 from core.database import get_db
 from main import app
 from modules.telemetry.models.issue import Issue
-from modules.users.auth import require_admin
+from modules.users.auth import current_user, require_admin
+from modules.users.enums import UserRole
 
 
 @pytest.fixture
 async def dashboard(monkeypatch):
     monkeypatch.setattr(app.state.limiter, "enabled", False)
-    monkeypatch.setitem(app.dependency_overrides, require_admin, lambda: None)
+    actor = MagicMock(id=uuid4(), role=UserRole.owner)
+    monkeypatch.setitem(app.dependency_overrides, require_admin, lambda: actor)
+    monkeypatch.setitem(app.dependency_overrides, current_user, lambda: actor)
     db = AsyncMock()
     db.begin = MagicMock(return_value=AsyncMock())
     result = MagicMock()
@@ -205,6 +208,7 @@ async def test_user_update_and_delete(dashboard):
         id=uuid4(),
         workspace_id=uuid4(),
         email="old@example.org",
+        session_version=0,
         first_name="A",
         last_name="B",
         role="member",

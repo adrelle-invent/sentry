@@ -39,6 +39,7 @@ from modules.users.auth import current_user, require_admin
 from modules.users.models import User
 
 router = APIRouter(prefix="/events")
+ingest_router = APIRouter(prefix="/events")
 
 EventServiceDep = Annotated[EventService, Depends()]
 
@@ -275,7 +276,7 @@ async def destroy(db: TxSessionDep, event_id: UUID):
     return {"status": "deleted"}
 
 
-@router.post("", status_code=status.HTTP_202_ACCEPTED)
+@ingest_router.post("", status_code=status.HTTP_202_ACCEPTED)
 @limiter.exempt  # Rate limited atomically with enqueue.
 async def store(
     request: Request,
@@ -290,7 +291,7 @@ async def store(
     )
 
 
-@router.post(
+@ingest_router.post(
     "/batch",
     status_code=status.HTTP_202_ACCEPTED,
     response_model=EventBatchResponse,

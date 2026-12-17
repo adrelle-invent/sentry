@@ -84,3 +84,28 @@ async def test_admin_writes_reject_refresh_tokens(access_client, path):
     )
     assert response.status_code == 401
     db.delete.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "auth/me",
+        "workspace",
+        "events",
+        "events/stats",
+        "events/stream",
+        "events/reports",
+        "events/reports/annual?year=2025",
+        "issues",
+        "incidents",
+        "services",
+        "notifications",
+        "http://test/v1/events/trends",
+    ],
+)
+async def test_dashboard_requires_session(access_client, path):
+    client, db, _ = access_client
+    db.begin = MagicMock(return_value=AsyncMock())
+    response = await client.get(path, headers={"X-API-Key": "sk_test"})
+    assert response.status_code == 401
+    db.execute.assert_not_awaited()

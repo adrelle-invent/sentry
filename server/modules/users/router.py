@@ -1,7 +1,8 @@
 from datetime import datetime
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -13,16 +14,18 @@ from modules.telemetry.dashboard import (
     dashboard_workspace_id,
     require_dashboard_workspace,
 )
+from modules.users.auth import log_verification, require_admin
 from modules.users.enums import UserRole
 from modules.users.models import User
 
+Admin = Annotated[User, Depends(require_admin)]
 users_router = APIRouter(prefix="/users")
 
 
 class UserCreate(BaseModel):
     workspace_id: UUID
     email: EmailStr
-    password: str = Field(..., min_length=6, max_length=128)
+    password: str = Field(..., min_length=12, max_length=128)
     first_name: str = Field(..., min_length=1, max_length=100)
     last_name: str = Field(..., min_length=1, max_length=100)
     avatar_url: str = Field(default="", max_length=512)
@@ -31,7 +34,8 @@ class UserCreate(BaseModel):
 
 
 class UserUpdate(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    model_config = ConfigDict(extra="forbid")
+    password: str | None = Field(None, min_length=12, max_length=128)
     email: EmailStr | None = None
     first_name: str | None = Field(default=None, min_length=1, max_length=100)
     last_name: str | None = Field(default=None, min_length=1, max_length=100)
@@ -48,6 +52,7 @@ class UserResponse(BaseModel):
     avatar_url: str
     role: UserRole
     is_active: bool
+    email_verified_at: datetime | None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -74,7 +79,9 @@ async def list_users(
     status_code=status.HTTP_201_CREATED,
     response_model=UserResponse,
 )
-async def create_user(db: TxSessionDep, body: UserCreate):
+async def create_user(db: TxSessionDep, body: UserCreate, actor: Admin):
+    if actor.role != UserRole.owner and body.role != UserRole.member:
+        raise HTTPException(403, "Only owners can grant elevated roles")
     await require_dashboard_workspace(db, body.workspace_id)
     user = User(
         workspace_id=body.workspace_id,
@@ -87,15 +94,23 @@ async def create_user(db: TxSessionDep, body: UserCreate):
         is_active=body.is_active,
     )
     db.add(user)
-    return await save_user(db, user)
+    await save_user(db, user)
+    if user.is_active:
+        log_verification(user)
+    return user
 
 
 @users_router.patch("/{user_id}", response_model=UserResponse)
-async def update_user(db: TxSessionDep, user_id: UUID, body: UserUpdate):
+async def update_user(
+    db: TxSessionDep, user_id: UUID, body: UserUpdate, actor: Admin
+):
     res = await db.execute(
-        select(User).where(
+        select(User)
+        .where(
             User.id == user_id, User.workspace_id == dashboard_workspace_id()
         )
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     user = res.scalar_one_or_none()
     if user is None:
@@ -103,21 +118,47 @@ async def update_user(db: TxSessionDep, user_id: UUID, body: UserUpdate):
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found",
         )
+    if actor.role != UserRole.owner and (
+        user.role != UserRole.member or body.role not in (None, UserRole.member)
+    ):
+        raise HTTPException(403, "Only owners can manage privileged accounts")
+    if user.id == actor.id and (
+        body.is_active is False or body.role not in (None, user.role)
+    ):
+        raise HTTPException(409, "Cannot deactivate or change your own role")
+    changed = False
     for field, value in body.model_dump(exclude_unset=True).items():
         if value is None:
             raise HTTPException(422, f"{field} cannot be null")
+        if field == "password":
+            value = await run_in_threadpool(get_password_hash, value)
+        if field in (
+            "password",
+            "email",
+            "role",
+            "is_active",
+        ) and value != getattr(user, field):
+            changed = True
         if field == "email" and value != user.email:
             user.email_verified_at = None
         setattr(user, field, value)
-    return await save_user(db, user)
+    if changed:
+        user.session_version += 1
+    await save_user(db, user)
+    if changed and user.is_active and not user.email_verified_at:
+        log_verification(user)
+    return user
 
 
 @users_router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_user(db: TxSessionDep, user_id: UUID):
+async def delete_user(db: TxSessionDep, user_id: UUID, actor: Admin):
     res = await db.execute(
-        select(User).where(
+        select(User)
+        .where(
             User.id == user_id, User.workspace_id == dashboard_workspace_id()
         )
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     user = res.scalar_one_or_none()
     if user is None:
@@ -125,6 +166,10 @@ async def delete_user(db: TxSessionDep, user_id: UUID):
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found",
         )
+    if user.id == actor.id:
+        raise HTTPException(409, "Cannot delete your own account")
+    if actor.role != UserRole.owner and user.role != UserRole.member:
+        raise HTTPException(403, "Only owners can manage privileged accounts")
     await db.delete(user)
 
 

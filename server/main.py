@@ -11,13 +11,17 @@ from modules.telemetry.audit import audit_router
 from modules.telemetry.dashboard import workspace_router
 from modules.telemetry.incident_router import incidents_router
 from modules.telemetry.notification_router import router as notifications_router
-from modules.telemetry.router import get_event_trends, issues_router
+from modules.telemetry.router import (
+    get_event_trends,
+    ingest_router,
+    issues_router,
+)
 from modules.telemetry.router import router as events_router
 from modules.telemetry.workspace_router import (
     access_keys_router,
     services_router,
 )
-from modules.users.auth import auth_router, require_admin
+from modules.users.auth import auth_router, current_user, require_admin
 from modules.users.router import users_router
 
 configure_logging()
@@ -38,21 +42,54 @@ def create_app() -> FastAPI:
 
 def _register_routes(app: FastAPI) -> None:
     app.include_router(auth_router, prefix="/api/v1", tags=["auth"])
-    app.include_router(events_router, prefix="/api/v1", tags=["events"])
+    app.include_router(ingest_router, prefix="/api/v1", tags=["events"])
+    authenticated = [Depends(current_user)]
+    app.include_router(
+        events_router,
+        prefix="/api/v1",
+        tags=["events"],
+        dependencies=authenticated,
+    )
     app.add_api_route(
         "/v1/events/trends",
         get_event_trends,
         methods=["GET"],
         include_in_schema=False,
+        dependencies=authenticated,
     )
-    app.include_router(issues_router, prefix="/api/v1", tags=["issues"])
-    app.include_router(incidents_router, prefix="/api/v1", tags=["incidents"])
+    app.include_router(
+        issues_router,
+        prefix="/api/v1",
+        tags=["issues"],
+        dependencies=authenticated,
+    )
+    app.include_router(
+        incidents_router,
+        prefix="/api/v1",
+        tags=["incidents"],
+        dependencies=authenticated,
+    )
     app.include_router(
         notifications_router, prefix="/api/v1", tags=["notifications"]
     )
-    app.include_router(audit_router, prefix="/api/v1", tags=["audit"])
-    app.include_router(workspace_router, prefix="/api/v1", tags=["workspace"])
-    app.include_router(services_router, prefix="/api/v1", tags=["services"])
+    app.include_router(
+        audit_router,
+        prefix="/api/v1",
+        tags=["audit"],
+        dependencies=authenticated,
+    )
+    app.include_router(
+        workspace_router,
+        prefix="/api/v1",
+        tags=["workspace"],
+        dependencies=authenticated,
+    )
+    app.include_router(
+        services_router,
+        prefix="/api/v1",
+        tags=["services"],
+        dependencies=authenticated,
+    )
     app.include_router(
         access_keys_router,
         prefix="/api/v1",
