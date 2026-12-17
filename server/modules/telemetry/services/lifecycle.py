@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import undefer
 
 from core.exceptions import AppError, NotFoundError
 from modules.telemetry.models.issue import Issue, IssueActivity
@@ -52,11 +53,18 @@ def record(
 
 
 async def get_issue(
-    db: AsyncSession, user: User, issue_id: UUID, *, lock: bool = False
+    db: AsyncSession,
+    user: User,
+    issue_id: UUID,
+    *,
+    lock: bool = False,
+    with_embedding: bool = False,
 ):
     stmt = select(Issue).where(
         Issue.id == issue_id, Issue.workspace_id == user.workspace_id
     )
+    if with_embedding:
+        stmt = stmt.options(undefer(Issue.embedding))
     if lock:
         stmt = stmt.with_for_update(key_share=True)
     issue = await db.scalar(stmt)

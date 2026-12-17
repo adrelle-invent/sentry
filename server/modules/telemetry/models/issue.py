@@ -92,6 +92,7 @@ class Issue(Base, UUIDMixin, TimestampMixin, TenancyMixin):
     )
     embedding: Mapped[list[float] | None] = mapped_column(
         Vector(dim=1536),
+        deferred=True,
         nullable=True,
     )
 

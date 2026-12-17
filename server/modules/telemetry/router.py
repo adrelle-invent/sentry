@@ -389,5 +389,5 @@ async def issue_fixes(
     db: TxSessionDep,
     user: Annotated[User, Depends(current_user)],
 ):
-    issue = await lifecycle.get_issue(db, user, issue_id)
+    issue = await lifecycle.get_issue(db, user, issue_id, with_embedding=True)
     return await related_fixes(db, issue)
