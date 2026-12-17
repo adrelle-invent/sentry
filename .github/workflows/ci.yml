@@ -56,3 +56,9 @@ jobs:
           DB_PASSWORD: test_password
         run: |
           uv run pytest
+
+      - name: Replay worker and account workflows in isolated services
+        working-directory: .
+        run: |
+          docker build --build-arg WITH_ARCHIVE=true -t infra-api server
+          TEST_HISTORY=1 bash infra/test-workers.sh

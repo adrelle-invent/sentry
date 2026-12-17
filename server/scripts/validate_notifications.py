@@ -141,9 +141,7 @@ async def main():
             assert row.status == status
             row.available_at = datetime.now(UTC) - timedelta(days=1)
 
-    with patch(
-        "modules.telemetry.services.notifications.smtplib.SMTP"
-    ) as transport:
+    with patch("core.mail.smtplib.SMTP") as transport:
         smtp = transport.return_value.__enter__.return_value
         smtp.send_message.side_effect = [OSError("temporary"), None]
         await expire(OutboxStatus.processing)

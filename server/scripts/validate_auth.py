@@ -99,7 +99,7 @@ async def main():
             await client.patch(
                 f"users/{owner.id}",
                 headers=admin,
-                json={"password": uuid4().hex},
+                json={"first_name": "Forbidden"},
             )
         ).status_code == 403
         assert (
@@ -112,34 +112,31 @@ async def main():
                 json=dict(form, role="owner", email="other@example.org"),
             )
         ).status_code == 403
+        for changes in (
+            {"password": uuid4().hex},
+            {"email": "changed@example.org"},
+        ):
+            assert (
+                await client.patch(f"users/{uid}", headers=root, json=changes)
+            ).status_code == 422
         new = uuid4().hex
-        assert (
-            await client.patch(
-                f"users/{uid}", headers=root, json={"password": new}
-            )
-        ).is_success
+        result = await client.post(
+            "auth/change-password",
+            headers=admin,
+            json={
+                "current_password": credentials["password"],
+                "new_password": new,
+            },
+        )
+        assert result.is_success, result.text
         assert (await client.get("auth/me", headers=admin)).status_code == 401
         assert (
             await client.post("auth/login", json=credentials)
         ).status_code == 401
         credentials["password"] = new
-        admin = await login()
-        with patch("modules.users.auth.logger") as logger:
-            assert (
-                await client.patch(
-                    f"users/{uid}",
-                    headers=root,
-                    json={"email": "changed@example.org"},
-                )
-            ).is_success
-            assert (
-                await client.get("auth/me", headers=admin)
-            ).status_code == 401
-            assert await verify() == 400
-            token = logger.info.call_args.kwargs["link"].split("#token=")[1]
-            assert await verify() == 200
+        await login()
     print(
-        "PASS logged single-use verification, role boundaries, password resets and session revocation"
+        "PASS verification, role boundaries, immutable email, password change and session revocation"
     )
 
 

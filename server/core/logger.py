@@ -8,9 +8,11 @@ from core.config import settings
 
 def configure_logging() -> None:
     """Configure global logging, swapping between colored console logs and JSON."""
-    
+
     # Check if we are running in production
-    is_production = getattr(settings, "ENVIRONMENT", "development").lower() == "production"
+    is_production = (
+        getattr(settings, "ENVIRONMENT", "development").lower() == "production"
+    )
 
     # Shared processors used by both structlog and standard library loggers
     shared_processors = [
@@ -33,7 +35,8 @@ def configure_logging() -> None:
 
     # Configure structlog behavior
     structlog.configure(
-        processors=shared_processors + [
+        processors=[
+            *shared_processors,
             structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
         ],
         logger_factory=structlog.stdlib.LoggerFactory(),
