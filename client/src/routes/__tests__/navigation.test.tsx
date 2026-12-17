@@ -28,13 +28,19 @@ it.each(["member", "admin", "owner"] as const)(
       </MemoryRouter>,
     );
     expect(html).toContain('href="/settings"');
+    expect(html).toContain("Dashboard");
+    expect(html).not.toContain("Switch to dark mode");
+    expect(html).toMatch(/sidebar-footer.*aria-label="Sign out".*<\/aside>/s);
     const settings = renderToStaticMarkup(
       <SessionContext.Provider value={user}>
-        <MemoryRouter><Settings /></MemoryRouter>
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>
       </SessionContext.Provider>,
     );
     expect(settings.includes("Settings view")).toBe(role !== "member");
     if (role === "member") {
+      expect(settings).toContain("Switch to dark mode");
       expect(settings).toContain('name="current_password"');
       expect(settings).toContain('value="Sam"');
       expect(settings).not.toContain("Loading workspace");

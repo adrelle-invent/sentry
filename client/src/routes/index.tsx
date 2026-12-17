@@ -31,12 +31,9 @@ function RouteRoot() {
   const { pathname } = useLocation();
   useEffect(() => {
     const name = Object.values(routes).find((route) => route.path === pathname);
-    const label =
-      pathname === routes.dashboard.path
-        ? "SLO overview"
-        : name
-          ? pathname.slice(1).replaceAll("-", " ") || "Application reliability"
-          : "Page not found";
+    const label = name
+      ? pathname.slice(1).replaceAll("-", " ") || "Application reliability"
+      : "Page not found";
     document.title =
       label.charAt(0).toUpperCase() + label.slice(1) + " · AD. Sentry";
     window.scrollTo(0, 0);

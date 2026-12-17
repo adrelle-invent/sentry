@@ -132,7 +132,7 @@ export default function Dashboard() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="SLO overview"
+        title="Dashboard"
         description={
           <>
             Rolling 30 days

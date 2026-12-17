@@ -1,3 +1,4 @@
+import ThemeToggle from "@/components/ThemeToggle";
 import { useContext, useState, type FormEvent } from "react";
 import { api, type SessionUser } from "@/lib/api";
 import { UpdateSessionContext } from "@/lib/session";
@@ -35,6 +36,13 @@ export default function Account({ user }: { user: SessionUser }) {
   }
   return (
     <div className="grid gap-5 lg:grid-cols-2 items-start">
+      <section className="card flex-row items-center justify-between p-5 gap-3 lg:col-span-2">
+        <div>
+          <h2 className="card-title">Appearance</h2>
+          <p className="card-description">Choose the theme for this browser.</p>
+        </div>
+        <ThemeToggle />
+      </section>
       <section className="card">
         <header className="card-header">
           <h2 className="card-title">Personal details</h2>

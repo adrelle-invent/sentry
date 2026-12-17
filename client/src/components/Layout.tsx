@@ -19,13 +19,12 @@ import { useSession } from "@/lib/session";
 import { isDemoMode } from "@/lib/api";
 import { routes } from "@/routes/manifest";
 import AppLogo from "./AppLogo";
-import ThemeToggle from "./ThemeToggle";
 
 const navigation = [
   {
     group: "Monitor",
     to: routes.dashboard.path,
-    label: "SLO overview",
+    label: "Dashboard",
     Icon: LayoutDashboard,
   },
   {
@@ -110,21 +109,21 @@ function Navigation({
         ))}
       </nav>
       {user && (
-        <div
-          className="sidebar-footer flex gap-3 items-center"
-          title={user.email}
-        >
-          <span className="size-8 rounded-full shrink-0 bg-primary/10 text-primary grid place-items-center text-sm font-semibold uppercase">
-            {user.email.charAt(0)}
-          </span>
-          {!compact && (
-            <div className="min-w-0">
-              <p className="text-sm font-medium truncate">{user.email}</p>
-              <span className="text-xs capitalize text-neutral-foreground">
-                {user.role}
-              </span>
-            </div>
-          )}
+        <div className="sidebar-footer flex flex-col gap-3">
+          <div className="flex gap-3 items-center" title={user.email}>
+            <span className="size-8 rounded-full shrink-0 bg-primary/10 text-primary grid place-items-center text-sm font-semibold uppercase">
+              {user.email.charAt(0)}
+            </span>
+            {!compact && (
+              <div className="min-w-0">
+                <p className="text-sm font-medium truncate">{user.email}</p>
+                <span className="text-xs capitalize text-neutral-foreground">
+                  {user.role}
+                </span>
+              </div>
+            )}
+          </div>
+          <SignOutButton compact={compact} />
         </div>
       )}
     </>
@@ -164,7 +163,6 @@ function MobileMenu() {
 }
 
 export default function Layout() {
-  const user = useSession();
   const location = useLocation();
   const current = navigation.find((item) => item.to === location.pathname);
   const [compact, setCompact] = useState(false);
@@ -208,14 +206,12 @@ export default function Layout() {
           <div className="ml-auto flex items-center gap-2 min-w-0">
             {isDemoMode && <span className="badge badge-warning">Demo</span>}
             <Link
-              className="button button-ghost button-icon max-sm:hidden"
+              className="button button-ghost button-icon"
               to={routes.alerts.path}
               aria-label="View alerts"
             >
               <Bell size={17} />
             </Link>
-            <ThemeToggle />
-            {user && <SignOutButton />}
           </div>
         </header>
         <main

@@ -66,8 +66,8 @@ export default function VerifyEmail() {
 
   if (pending) {
     return (
-      <PublicShell navigation={<SignOutButton label="Log out" />}>
-        <div className="flex flex-1 items-center justify-center px-4 py-10">
+      <PublicShell>
+        <div className="flex flex-1 flex-col gap-4 items-center justify-center px-4 py-10">
           <section className="card w-full max-w-md p-6 shadow-md gap-4">
             <h1 className="text-2xl font-semibold tracking-tight">
               Verify email
@@ -84,6 +84,7 @@ export default function VerifyEmail() {
             </p>
             <ResendVerification token={resendToken} />
           </section>
+          <SignOutButton label="Log out" />
         </div>
       </PublicShell>
     );
