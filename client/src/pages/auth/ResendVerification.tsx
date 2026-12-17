@@ -1,9 +1,15 @@
 import { useEffect, useState } from "react";
-import { Mail } from "lucide-react";
+import SignOutButton from "@/components/SignOutButton";
 import { api } from "@/lib/api";
 import { ApiError } from "@/lib/http";
 
-export default function ResendVerification({ token }: { token: string }) {
+export default function ResendVerification({
+  token,
+  showLogout = false,
+}: {
+  token: string;
+  showLogout?: boolean;
+}) {
   const [busy, setBusy] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState("");
@@ -43,21 +49,8 @@ export default function ResendVerification({ token }: { token: string }) {
 
   return (
     <div className="space-y-3">
-      <button
-        className="button button-primary w-full"
-        type="button"
-        onClick={resend}
-        disabled={busy || seconds > 0}
-      >
-        <Mail size={16} aria-hidden="true" />
-        {busy
-          ? "Requesting…"
-          : seconds
-            ? `Resend in ${seconds}s`
-            : "Resend verification link"}
-      </button>
       {accepted && (
-        <p role="status" className="card-description">
+        <p role="status" className="text-sm font-medium text-success">
           A new verification link is ready. It expires in 30 minutes.
         </p>
       )}
@@ -66,6 +59,21 @@ export default function ResendVerification({ token }: { token: string }) {
           {error}
         </p>
       )}
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <button
+          className="button bg-foreground text-background text-xs uppercase tracking-widest font-semibold rounded-md"
+          type="button"
+          onClick={resend}
+          disabled={busy || seconds > 0}
+        >
+          {busy
+            ? "Requesting…"
+            : seconds
+              ? `Resend in ${seconds}s`
+              : "Resend Verification Email"}
+        </button>
+        {showLogout && <SignOutButton label="Log out" inline />}
+      </div>
     </div>
   );
 }

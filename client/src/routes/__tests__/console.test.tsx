@@ -60,11 +60,11 @@ it("shows pending instructions after unverified login without allowing confirmat
       <VerifyEmail />
     </MemoryRouter>,
   );
-  expect(html).toContain("Verify your email before signing in");
+  expect(html).toContain("Before continuing, please verify");
   expect(html).toContain("member@example.org");
   expect(html).not.toContain("<input");
   expect(html).not.toContain("resend-only");
-  expect(html).toContain("Resend verification link");
+  expect(html).toContain("Resend Verification Email");
   expect(html).toContain('aria-label="Log out"');
   expect(html).not.toContain('href="/login"');
   expect(html).not.toContain(">Verify email</button>");
