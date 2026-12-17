@@ -39,7 +39,11 @@ export default function Login() {
       if (err instanceof ApiError && err.code === "EMAIL_UNVERIFIED") {
         navigate(routes.verifyEmail.path, {
           replace: true,
-          state: { pendingVerification: true, from: location.state?.from },
+          state: {
+            pendingVerification: true,
+            email: email.trim(),
+            from: location.state?.from,
+          },
         });
         return;
       }

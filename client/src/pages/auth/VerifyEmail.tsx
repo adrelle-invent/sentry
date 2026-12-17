@@ -1,3 +1,5 @@
+import SignOutButton from "@/components/SignOutButton";
+import ResendVerification from "./ResendVerification";
 import { useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { CircleCheck, Mail, MailWarning } from "lucide-react";
@@ -60,7 +62,9 @@ export default function VerifyEmail() {
   }
 
   return (
-    <PublicShell>
+    <PublicShell
+      navigation={pending ? <SignOutButton label="Log out" /> : undefined}
+    >
       <div className="flex-1 flex items-center justify-center px-4 py-10">
         <section className="card max-w-md w-full">
           <header className="card-header">
@@ -77,20 +81,28 @@ export default function VerifyEmail() {
             {pending ? (
               <>
                 <p>
-                  Verify your email before signing in. Open your verification
-                  link and select Verify email.
+                  Verify your email before signing in. Open the verification
+                  link
+                  {state.email && (
+                    <>
+                      {" "}
+                      for <strong className="break-all">{state.email}</strong>
+                    </>
+                  )}{" "}
+                  and select Verify email.
                 </p>
                 <p className="card-description">
-                  The link expires in 30 minutes. Sign in again to request a new
-                  one, or contact your workspace administrator for help.
+                  The link expires in 30 minutes. If you need help accessing it,
+                  contact your workspace administrator.
                 </p>
+                <ResendVerification email={state.email} />
               </>
             ) : verified ? (
               <p role="status">Your account is ready. Sign in to continue.</p>
             ) : invalid ? (
               <p role="alert">
-                This link is invalid, expired, or already used. Sign in to
-                continue or request a fresh link.
+                This link is invalid, expired, or already used. Request a new
+                link or sign in if you already verified your email.
               </p>
             ) : isDemoMode ? (
               <p>Email verification is unavailable in demo mode.</p>
@@ -114,13 +126,16 @@ export default function VerifyEmail() {
                 {error}
               </p>
             )}
-            <Link
-              className={`button w-full ${canConfirm ? "button-outline" : "button-primary"}`}
-              to={routes.login.path}
-              state={{ from: state?.from }}
-            >
-              {pending ? "Back to sign in" : "Sign in"}
-            </Link>
+            {invalid && <ResendVerification />}
+            {(verified || invalid || isDemoMode) && (
+              <Link
+                className={`button w-full ${verified ? "button-primary" : "button-outline"}`}
+                to={routes.login.path}
+                state={{ from: state?.from }}
+              >
+                Sign in
+              </Link>
+            )}
           </div>
         </section>
       </div>

@@ -61,3 +61,11 @@ it("submits account recovery and personal changes through separate endpoints", a
     ["PATCH", "/auth/me", { first_name: "Sam", last_name: "Lee" }],
   ]);
 });
+
+it("requests a verification link using only the email address", async () => {
+  const request = vi.spyOn(http, "request").mockResolvedValue({ data: { accepted: true } });
+  await api.resendVerification("member@example.org");
+  expect(request).toHaveBeenCalledWith(expect.objectContaining({
+    url: "/auth/resend-verification", method: "POST", data: { email: "member@example.org" },
+  }));
+});

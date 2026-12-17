@@ -49,13 +49,19 @@ it("shows pending instructions after unverified login without allowing confirmat
   const html = renderToStaticMarkup(
     <MemoryRouter
       initialEntries={[
-        { pathname: "/verify-email", state: { pendingVerification: true } },
+        {
+          pathname: "/verify-email",
+          state: { pendingVerification: true, email: "member@example.org" },
+        },
       ]}
     >
       <VerifyEmail />
     </MemoryRouter>,
   );
   expect(html).toContain("Verify your email before signing in");
-  expect(html).toContain('href="/login"');
+  expect(html).toContain("member@example.org");
+  expect(html).toContain("Resend verification link");
+  expect(html).toContain('aria-label="Log out"');
+  expect(html).not.toContain('href="/login"');
   expect(html).not.toContain(">Verify email</button>");
 });

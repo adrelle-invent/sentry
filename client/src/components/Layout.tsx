@@ -1,3 +1,4 @@
+import SignOutButton from "./SignOutButton";
 import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { Dialog } from "radix-ui";
@@ -7,7 +8,6 @@ import {
   ChevronRight,
   FileText,
   LayoutDashboard,
-  LogOut,
   Menu,
   ScrollText,
   Settings,
@@ -226,19 +226,7 @@ export default function Layout() {
               <Bell size={17} />
             </Link>
             <ThemeToggle />
-            {user && (
-              <button
-                className="button button-outline button-sm"
-                aria-label="Sign out"
-                onClick={() => {
-                  sessionStorage.removeItem("access_token");
-                  window.location.replace(import.meta.env.BASE_URL + "login");
-                }}
-              >
-                <LogOut size={15} />
-                <span className="hidden sm:inline">Sign out</span>
-              </button>
-            )}
+            {user && <SignOutButton />}
           </div>
         </header>
         <main
