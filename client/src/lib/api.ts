@@ -319,6 +319,7 @@ export const api = {
     service?: string,
     level?: string,
     registered?: LogService[],
+    page = 1,
   ): Promise<PaginatedLogs> => {
     if (isDemoMode) return getDummyLogs(service, level);
     const services = registered ?? (await api.getLogServices());
@@ -332,7 +333,7 @@ export const api = {
       next: string | null;
       prev: string | null;
     }>("/events", {
-      params: { service_id: serviceId, level: level && eventLevel(level) },
+      params: { service_id: serviceId, level: level && eventLevel(level), page },
     });
     return {
       data: result.items.map((event) => toLog(event, services)),

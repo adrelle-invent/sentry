@@ -10,8 +10,8 @@ describe("dashboard requests", () => {
     const request = vi.spyOn(http, "request").mockResolvedValue({ data: {
       items: [{ service_id: "s1", level: "fatal", message: "Timeout" }], page: 2, size: 10,
     } });
-    const logs = await api.getLogs("billing", "CRITICAL", services);
-    expect(request).toHaveBeenCalledWith(expect.objectContaining({ params: { service_id: "s1", level: "fatal" } }));
+    const logs = await api.getLogs("billing", "CRITICAL", services, 2);
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({ params: { service_id: "s1", level: "fatal", page: 2 } }));
     expect(logs.offset).toBe(10);
     expect(logs.data[0]).toMatchObject({ service: "billing", level: "CRITICAL", log_message: "Timeout" });
   });

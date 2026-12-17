@@ -8,7 +8,6 @@ export default defineConfig({
   server: {
     host: true,
     port: 3000,
-    allowedHosts: true,
     watch: {
       usePolling: true,
     },
@@ -16,7 +15,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
 });
