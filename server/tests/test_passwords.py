@@ -143,7 +143,8 @@ async def test_verification_preview_and_confirmation(account, monkeypatch):
     assert preview["delivery"] == "log"
     assert preview["recipient"] == user.email
     assert preview["sender"] == settings.SMTP_FROM
-    assert "Verify" in preview["subject"]
+    assert preview["subject"] == "Verify Email Address"
+    assert ">Verify Email Address</a>" in preview["html"]
     link = preview["link"]
     assert link.startswith("https://console.example.org/verify-email#token=")
     assert link not in response.text
