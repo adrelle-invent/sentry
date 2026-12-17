@@ -13,7 +13,7 @@ Use the [development guide](DEVELOPMENT.md) for Compose. The local stack uses Vi
 ```bash
 docker build --build-arg WITH_ARCHIVE=true -t sentry-worker-test server
 API_IMAGE=sentry-worker-test TEST_HISTORY=1 bash infra/test-workers.sh
-API_IMAGE=sentry-worker-test BENCH_MODE=baseline BATCHES=10 BATCHES_PER_SECOND=2 bash infra/k6/run.sh
+API_IMAGE=sentry-worker-test bash infra/k6/run.sh
 ```
 
 Both scripts create disposable databases and Redis instances. The integration script dumps a populated PostgreSQL database and restores it into a second database, checking the revision, pgvector and selected row counts. This exercises restore tooling. Arrange backup schedules, retention and restore drills separately for your hosted database.

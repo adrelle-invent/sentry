@@ -34,3 +34,4 @@ for mode in shared default default shared; do
                      AND sum(le_500)=40000 AND sum(failures)=0 FROM service_metrics")
     [[ "$verified" == t ]] || { echo 'Rollup mismatch' >&2; exit 1; }
 done
+echo "PASS mode=rollup rounds=4 events_per_round=40000"

@@ -4,48 +4,61 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 image=${API_IMAGE:-infra-api}
 k6_image=grafana/k6@sha256:3d8e5c7f1d53ec59408c2ffbd9943602a0985ffcbd4a2430ec00f3ffca89796e
-batches=${BATCHES:-100}
-rate=${BATCHES_PER_SECOND:-60}
-vus=${VUS:-8}
-mode=${BENCH_MODE:-capacity}
+mode=${BENCH_MODE:-baseline}
+# Retain the old single-scenario shortcuts, but never mix two workloads.
+if [[ ${RECOVERY:-0} == 1 && ${ROLLUP_TEST:-0} == 1 ]]; then
+    echo "Choose one benchmark scenario" >&2
+    exit 2
+fi
+if [[ ${RECOVERY:-0} == 1 ]]; then mode=recovery; fi
+if [[ ${ROLLUP_TEST:-0} == 1 ]]; then mode=rollup; fi
 app_limits=()
 db_limits=()
-workers=2
-consumers=${CONSUMERS:-4}
+workers=1
+consumers=${CONSUMERS:-1}
+profile=${PROFILE:-0}
 case "$mode" in
     baseline)
         app_limits=(--cpus=0.25 --memory=256m)
         db_limits=(--cpus=0.50 --memory=512m)
-        workers=1
-        consumers=${CONSUMERS:-1}
-        [[ ${TUNED:-0} == 0 ]] || { echo 'Use capacity mode for tuning' >&2; exit 2; }
+        batches=${BATCHES:-20}
+        rate=${BATCHES_PER_SECOND:-2}
+        vus=${VUS:-2}
         ;;
-    capacity) ;;
-    *) echo 'BENCH_MODE must be baseline or capacity' >&2; exit 2 ;;
+    capacity)
+        workers=2
+        consumers=${CONSUMERS:-4}
+        batches=${BATCHES:-300}
+        rate=${BATCHES_PER_SECOND:-10}
+        vus=${VUS:-4}
+        ;;
+    recovery)
+        consumers=1
+        batches=${BATCHES:-50}
+        rate=${BATCHES_PER_SECOND:-10}
+        vus=${VUS:-4}
+        ;;
+    rollup) profile=1 ;;
+    *) echo 'Choose BENCH_MODE=baseline, capacity, recovery or rollup' >&2; exit 2 ;;
 esac
-retries=${RETRIES:-0}
-recovery=${RECOVERY:-0}
-[[ "$recovery" == 0 || "$recovery" == 1 ]] || exit 2
-if [[ "$recovery" == 1 ]]; then consumers=1; fi
-[[ "$retries" =~ ^[0-9]+$ ]] || exit 2
-rollup_test=${ROLLUP_TEST:-0}
-[[ "$rollup_test" == 0 || "$rollup_test" == 1 ]] || exit 2
-profile=${PROFILE:-0}
-if (( rollup_test )); then profile=1; fi
+if [[ $mode != rollup ]]; then
+    retries=${RETRIES:-0}
+    for n in "$batches" "$rate" "$vus" "$consumers"; do
+        [[ "$n" =~ ^[1-9][0-9]*$ ]] || { echo 'Expected positive workload sizes' >&2; exit 2; }
+    done
+    [[ "$retries" =~ ^[0-9]+$ ]] || exit 2
+    (( vus <= batches )) || { echo 'VUS must not exceed BATCHES' >&2; exit 2; }
+fi
 [[ "$profile" == 0 || "$profile" == 1 ]] || exit 2
 postgres_args=()
-if [[ ${TUNED:-0} == 1 ]]; then
-    postgres_args=(-c max_wal_size=8GB -c checkpoint_timeout=15min -c shared_buffers=512MB)
-fi
-if [[ -n ${MAX_WAL_MB:-} ]]; then
-    [[ "$MAX_WAL_MB" =~ ^[1-9][0-9]*$ && ${TUNED:-0} == 0 ]] || exit 2
-    postgres_args+=(-c "max_wal_size=${MAX_WAL_MB}MB")
+if [[ ${TUNED:-0} == 1 || -n ${MAX_WAL_MB:-} ]]; then
+    echo 'Legacy WAL overrides retired. Use the standard PostgreSQL configuration for comparable runs.' >&2
+    exit 2
 fi
 if (( profile )); then
     postgres_args+=(-c shared_preload_libraries=pg_stat_statements -c track_io_timing=on
                     -c pg_stat_statements.track=all)
 fi
-for n in "$batches" "$rate" "$vus" "$consumers"; do [[ "$n" =~ ^[1-9][0-9]*$ ]] || exit 2; done
 docker image inspect "$image" >/dev/null
 db=$(docker run --rm -d --network none "${db_limits[@]}" --shm-size=256m -e POSTGRES_HOST_AUTH_METHOD=trust pgvector/pgvector:pg18-trixie "${postgres_args[@]}")
 siblings=()
@@ -72,7 +85,7 @@ sql "INSERT INTO workspaces(id,slug,name) VALUES ('00000000-0000-4000-8000-00000
      INSERT INTO services(id,workspace_id,slug,name,environment,status)
      SELECT ('10000000-0000-4000-8000-00000000000'||i)::uuid,'00000000-0000-4000-8000-000000000001','api-'||i,'API '||i,'production','active' FROM generate_series(1,4) AS i;"
 if (( profile )); then sql 'CREATE EXTENSION pg_stat_statements'; fi
-if (( rollup_test )); then
+if [[ $mode == rollup ]]; then
     source infra/k6/rollup-test.sh
     exit 0
 fi
@@ -101,6 +114,13 @@ for i in {1..120}; do
     sleep 1
 done
 docker exec "$api" curl -fsS http://127.0.0.1:3001/readyz
+# Do not measure startup or inject a crash before the consumer is polling.
+for i in {1..120}; do
+    alive=$(docker exec "$cache" redis-cli EXISTS worker:alive:events_consumer worker:alive:issue_auditor worker:alive:incident_worker worker:alive:outbox_worker)
+    if [[ $alive == 4 ]]; then break; fi
+    sleep 1
+done
+[[ $alive == 4 ]] || { echo 'Core workers did not start' >&2; exit 1; }
 echo " batches=$batches rate=$rate vus=$vus consumers=$consumers retries=$retries postgres=${postgres_args[*]}"
 docker run --rm "${net[@]}" "$k6_image" version
 pending_count(){
@@ -110,7 +130,7 @@ if (( profile )); then
     sql 'SELECT pg_stat_statements_reset()'
 fi
 # Block persistence so the sole consumer cannot acknowledge before the crash.
-if (( recovery )); then
+if [[ $mode == recovery ]]; then
     # Keep access-key reads available. The lock expires even on a failed test.
     sql 'BEGIN; LOCK events IN SHARE MODE; SELECT pg_sleep(15); COMMIT' >/dev/null &
     lock_pid=$!
@@ -125,7 +145,7 @@ start=$(date +%s%3N)
 rc=0
 docker run --rm "${net[@]}" -v "$PWD/infra/k6:/load:ro" -e INGEST_KEY -e RETRIES="$retries" -e BATCHES="$batches" -e BATCHES_PER_SECOND="$rate" -e VUS="$vus" "$k6_image" run --quiet --no-usage-report /load/ingest.js &
 pid=$!
-if (( recovery )); then
+if [[ $mode == recovery ]]; then
     for i in {1..60}; do
         pending=$(pending_count)
         if [[ "$pending" =~ ^[1-9][0-9]*$ ]]; then break; fi
@@ -157,7 +177,7 @@ for i in {1..180}; do
     sleep 1
 done
 [[ "$(sql "SELECT count(*) FROM events WHERE issue_id IS NULL AND level IN ('error','fatal')")" == 0 ]] || rc=1
-echo "verified_drain_ms=$(($(date +%s%3N)-start)) stream=$left"
+echo "elapsed_to_check_ms=$(($(date +%s%3N)-start)) stream=$left"
 if (( profile )); then
     sql "SELECT json_build_object('insert_ms',round(sum(total_exec_time) FILTER (WHERE toplevel)::numeric,1),
              'rollup_ms',round(sum(total_exec_time) FILTER (WHERE NOT toplevel)::numeric,1),
@@ -175,8 +195,21 @@ fi
 pending=$(pending_count)
 echo "final_pending=$pending"
 [[ "$pending" == 0 ]] || rc=1
-sql "SELECT json_build_object('persisted',count(*),'errors',count(*) FILTER(WHERE level='error'),'linked',count(issue_id),'issues',count(distinct issue_id),'p95_persist_ms',percentile_cont(0.95) within group(order by extract(epoch from (created_at-occurred_at))*1000)) FROM events"
+sql "SELECT json_build_object('persisted',count(*),'errors',count(*) FILTER(WHERE level='error'),'linked',count(issue_id),'issues',count(distinct issue_id),'p95_transaction_lag_ms',percentile_cont(0.95) within group(order by extract(epoch from (created_at-occurred_at))*1000)) FROM events"
 sql "SELECT json_build_object('rollup_total',sum(events),'eligible',sum(requests),'failed',sum(failures),'4xx',sum(client_errors),'le500',sum(le_500)) FROM service_metrics"
-[[ "$left" == 0 && "$(sql 'SELECT count(*) FROM events')" == "$((batches*100))" && "$(sql 'SELECT sum(events) FROM service_metrics')" == "$((batches*100))" && "$(sql 'SELECT sum(occurrence_count) FROM issues')" == "$batches" ]] || rc=1
-docker logs "$db" 2>&1 | grep 'checkpoint starting: wal' || true
-exit "$rc"
+# Each 100-event batch contributes 98 successes, one excluded 404 and one 503.
+verified=$(sql "SELECT
+    (SELECT count(*) FROM events) = $batches * 100
+    AND (SELECT count(*) FROM events WHERE level='error' AND issue_id IS NOT NULL) = $batches
+    AND (SELECT count(*) FROM issues) = least(4, $batches)
+    AND (SELECT sum(occurrence_count) FROM issues) = $batches
+    AND sum(events) = $batches * 100
+    AND sum(requests) = $batches * 99
+    AND sum(client_errors) = $batches
+    AND sum(failures) = $batches
+    FROM service_metrics")
+if [[ "$left" != 0 || "$verified" != t || "$rc" != 0 ]]; then
+    echo "FAIL: check k6 thresholds, queue drain, issue grouping and SLO totals" >&2
+    exit 1
+fi
+echo "PASS mode=$mode events=$((batches * 100)) eligible=$((batches * 99)) failures=$batches"

@@ -109,7 +109,7 @@ The [history worker](TELEMETRY-PIPELINE.md#history-and-verified-expiry) is opt-i
 
 ### Scaling experiment across phases
 
-The recorded tuned run accepted 4,917 events/s and processed **4,846 events/s through drain** for two million events across four repeated fingerprints. The short burst accepted 7,609 events/s. The default long run rejected 8.385% of batches. These figures describe the documented local runs. Database settings and retry configuration varied together.
+Use the [benchmark scenarios](TELEMETRY-BENCHMARK.md) for a resource-limited baseline, an offered-load comparison, consumer crash recovery and a separate PostgreSQL contention experiment.
 
 Reproduce the baseline first. Hold the workload and retry policy fixed while changing one variable at a time. Repeat after each phase. Increase load toward **10,000 sustained events/s** and explore higher rates only after measurements justify it.
 
