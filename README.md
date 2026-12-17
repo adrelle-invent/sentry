@@ -26,7 +26,7 @@ repo/
 │   ├── core/                       # Global configuration, database, and security
 │   ├── modules/                    # Vertical domain slices (router, services, models, schemas)
 │   └── pyproject.toml
-├── infra/                          # Docker Compose and local reverse proxy (Nginx)
+├── infra/                          # Docker Compose, PostgreSQL setup, integration checks and k6
 ├── Makefile                        # Unified command runner
 └── README.md
 
@@ -38,7 +38,7 @@ repo/
 
 The root `Makefile` orchestrates your local development workflow across Docker Compose, migrations, dependencies, and servers.
 
-Install Docker with Compose v2 and Make. On a fresh checkout run
+Install Docker with Compose v2.24 or newer and Make. On a fresh checkout run
 
 ```bash
 cp -n server/.env.example server/.env
@@ -63,7 +63,7 @@ Comprehensive technical blueprints and operational runbooks are maintained in th
 - [API Contract & Types](docs/API-CONTRACT.md) — OpenAPI generation and frontend-to-backend type synchronization workflow.
 - [Database Schema](docs/DATABASE-SCHEMA.md) — Asynchronous SQLAlchemy models, Alembic standards, and indexing strategies.
 - [Reliability & Logging](docs/RELIABILITY-AND-LOGGING.md) — Structlog configuration, correlation ID tracing, and global error handling.
-- [Deployment Runbook](docs/DEPLOYMENT-RUNBOOK.md) — Multi-stage container builds, CI/CD pipelines, and zero-downtime release steps.
+- [Deployment Runbook](docs/DEPLOYMENT-RUNBOOK.md) — Container builds, CI checks and release requirements.
 
 <!--
 Designed and implemented a high-throughput telemetry platform that processed 2 million structured events in load testing, sustaining approximately 4,800 events per second with asynchronous error grouping, service-level objective calculations, and operational reporting.
