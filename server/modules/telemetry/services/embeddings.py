@@ -56,14 +56,14 @@ async def embed(client, content):
     return [v / norm for v in values]
 
 
-async def index_once(factory, client):
+async def index_once(factory, client, after=None):
     namespace = space()
     if not namespace:
-        return False
+        return None
     now = datetime.now(UTC)
     async with factory.begin() as db:
-        issue = await db.scalar(
-            select(Issue)
+        query = (
+            select(Issue.id, Issue.workspace_id, Issue.title, Issue.root_cause)
             .where(
                 Issue.embedding_space.is_distinct_from(namespace),
                 or_(
@@ -71,14 +71,25 @@ async def index_once(factory, client):
                     Issue.embedding_retry_at <= now,
                 ),
             )
-            .order_by(Issue.embedding_retry_at.asc().nulls_first(), Issue.id)
+            .order_by(Issue.id)
             .limit(1)
             .with_for_update(skip_locked=True)
         )
+        # Walk the primary key once during backfill instead of rescanning the
+        # indexed prefix for every issue. Earlier changes wait for the next pass.
+        if after is not None:
+            query = query.where(Issue.id > after)
+        issue = (await db.execute(query)).first()
         if not issue:
-            return False
+            return None
         lease = now + timedelta(minutes=5)
-        issue.embedding_retry_at = lease
+        await db.execute(
+            update(Issue)
+            .where(
+                Issue.workspace_id == issue.workspace_id, Issue.id == issue.id
+            )
+            .values(embedding_retry_at=lease, updated_at=Issue.updated_at)
+        )
         content = document(issue.title, issue.root_cause)
     vector = await embed(client, content)
     # Content changes clear the lease, so stale or expired results cannot win.
@@ -91,19 +102,22 @@ async def index_once(factory, client):
                 Issue.embedding_retry_at == lease,
             )
             .values(
+                updated_at=Issue.updated_at,
                 embedding=vector,
                 embedding_space=namespace,
                 embedding_retry_at=None,
             )
         )
-    return True
+    return issue.id
 
 
 async def run_indexer(factory):
     async with httpx.AsyncClient(timeout=25) as client:
+        after = None
         while True:
             try:
-                if await index_once(factory, client):
+                after = await index_once(factory, client, after)
+                if after is not None:
                     continue
             except Exception as exc:
                 logger.warning(
@@ -128,6 +142,7 @@ async def related_fixes(db, issue):
             IssueActivity.workspace_id == issue.workspace_id,
             IssueActivity.issue_id == Issue.id,
             IssueActivity.action == "resolve",
+            IssueActivity.version <= Issue.version,
             IssueActivity.note.is_not(None),
             ~select(undo.version)
             .where(
