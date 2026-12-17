@@ -1,12 +1,20 @@
 from datetime import UTC, datetime, timedelta
+from email.message import EmailMessage
 from typing import Annotated
 from uuid import UUID
 
 import jwt
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib.exceptions import UnknownHashError
-from pydantic import BaseModel, EmailStr, SecretStr
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    SecretStr,
+    StringConstraints,
+)
 from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
@@ -14,8 +22,14 @@ from core.config import settings
 from core.database import SessionDep, TxSessionDep
 from core.exceptions import AppError, UnauthorizedError
 from core.logger import get_logger
+from core.mail import deliver
 from core.rate_limiter import limiter
-from core.security import create_access_token, decode_token, verify_password
+from core.security import (
+    create_access_token,
+    decode_token,
+    get_password_hash,
+    verify_password,
+)
 from modules.telemetry.dashboard import dashboard_workspace_id
 from modules.users.enums import UserRole
 from modules.users.models import User
@@ -106,10 +120,10 @@ async def require_admin(user: Annotated[User, Depends(current_user)]) -> User:
     return user
 
 
-def log_verification(user: User):
-    token = jwt.encode(
+def account_token(user: User, purpose: str) -> str:
+    return jwt.encode(
         {
-            "type": "verify_email",
+            "type": purpose,
             "sub": str(user.id),
             "version": user.session_version,
             "exp": datetime.now(UTC) + timedelta(minutes=30),
@@ -117,6 +131,10 @@ def log_verification(user: User):
         settings.APP_KEY.get_secret_value(),
         algorithm=settings.JWT_ALGORITHM,
     )
+
+
+def log_verification(user: User):
+    token = account_token(user, "verify_email")
     logger.info(
         "email_verification",
         user_id=str(user.id),
@@ -165,6 +183,175 @@ async def me(user: Annotated[User, Depends(current_user)]):
     return {
         "id": user.id,
         "email": user.email,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
         "role": user.role,
         "workspace_id": user.workspace_id,
     }
+
+
+class ForgotPassword(BaseModel):
+    email: EmailStr
+
+
+class NewPassword(BaseModel):
+    new_password: SecretStr = Field(min_length=12, max_length=128)
+
+
+class PasswordReset(NewPassword):
+    token: SecretStr
+
+
+class PasswordChange(NewPassword):
+    current_password: SecretStr
+
+
+class Profile(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    first_name: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
+    ]
+    last_name: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
+    ]
+
+
+def send_reset(address: str, link: str):
+    if settings.APP_ENV == "local":
+        logger.info("password_reset", link=link)
+        return
+    message = EmailMessage()
+    message["From"] = settings.SMTP_FROM
+    message["To"] = address
+    message["Subject"] = "Reset your AD. Sentry password"
+    message.set_content(
+        f"Open this link within 30 minutes to reset your password:\n{link}\n\nIf you did not request a reset, ignore this email."
+    )
+    try:
+        deliver(message)
+    except OSError:
+        logger.error("password_reset_delivery_failed")
+
+
+@auth_router.post("/forgot-password", status_code=202)
+@limiter.limit("5/minute")
+async def forgot_password(
+    request: Request,
+    db: SessionDep,
+    body: ForgotPassword,
+    background: BackgroundTasks,
+):
+    if settings.APP_ENV != "local" and not (
+        settings.SMTP_HOST and settings.SMTP_FROM
+    ):
+        raise AppError(
+            "Password recovery is unavailable. Contact your administrator.",
+            503,
+            "RECOVERY_UNAVAILABLE",
+        )
+    user = await db.scalar(
+        select(User).where(
+            User.workspace_id == dashboard_workspace_id(),
+            User.email == body.email,
+            User.is_active.is_(True),
+        )
+    )
+    if user:
+        token = account_token(user, "reset_password")
+        link = (
+            f"{settings.FRONTEND_URL.rstrip('/')}/reset-password#token={token}"
+        )
+        background.add_task(send_reset, user.email, link)
+    return {
+        "accepted": True,
+        "delivery": "log" if settings.APP_ENV == "local" else "email",
+    }
+
+
+async def replace_password(db, user: User, password: SecretStr):
+    user.password = await run_in_threadpool(
+        get_password_hash, password.get_secret_value()
+    )
+    user.session_version += 1
+    await db.flush()
+
+
+def locked_account(user_id: UUID, version: int):
+    return (
+        select(User)
+        .where(
+            User.workspace_id == dashboard_workspace_id(),
+            User.id == user_id,
+            User.session_version == version,
+            User.is_active.is_(True),
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
+@auth_router.post("/reset-password")
+@limiter.limit("10/minute")
+async def reset_password(
+    request: Request, db: TxSessionDep, body: PasswordReset
+):
+    claims = decode_token(body.token.get_secret_value())
+    invalid = AppError(
+        "Invalid or expired link. Request a new password reset.",
+        400,
+        "INVALID_RESET",
+    )
+    if (
+        not claims
+        or claims.get("type") != "reset_password"
+        or not claims.get("exp")
+        or not isinstance(claims.get("version"), int)
+    ):
+        raise invalid
+    try:
+        user_id = UUID(str(claims.get("sub")))
+    except ValueError as exc:
+        raise invalid from exc
+    user = await db.scalar(locked_account(user_id, claims["version"]))
+    if not user:
+        raise invalid
+    await replace_password(db, user, body.new_password)
+    return {"changed": True}
+
+
+@auth_router.post("/change-password")
+@limiter.limit("10/minute")
+async def change_password(
+    request: Request,
+    db: TxSessionDep,
+    body: PasswordChange,
+    actor: Annotated[User, Depends(current_user)],
+):
+    user = await db.scalar(locked_account(actor.id, actor.session_version))
+    if not user:
+        raise UnauthorizedError()
+    valid, _ = await run_in_threadpool(
+        verify_password, body.current_password.get_secret_value(), user.password
+    )
+    if not valid:
+        raise AppError(
+            "Current password is incorrect.", 400, "INCORRECT_PASSWORD"
+        )
+    if body.current_password == body.new_password:
+        raise AppError("Choose a different new password.")
+    await replace_password(db, user, body.new_password)
+    return {"changed": True}
+
+
+@auth_router.patch("/me")
+async def update_profile(
+    db: TxSessionDep,
+    body: Profile,
+    user: Annotated[User, Depends(current_user)],
+):
+    user.first_name = body.first_name
+    user.last_name = body.last_name
+    await db.flush()
+    return await me(user)

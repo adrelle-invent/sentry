@@ -1,8 +1,6 @@
 """Fan out small transition summaries without copying raw telemetry."""
 
 import asyncio
-import smtplib
-import ssl
 from datetime import UTC, datetime
 from email.message import EmailMessage
 from uuid import UUID
@@ -12,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from core.config import settings
+from core.mail import deliver
 from modules.telemetry.models.outbox import OutboxEvent, OutboxStatus
 from modules.users.models import User
 
@@ -103,18 +102,7 @@ def send_email(address, job):
         f"<{job.id}@{settings.SMTP_FROM.rsplit('@', 1)[-1]}>"
     )
     message.set_content(job.payload["message"])
-    with smtplib.SMTP(
-        settings.SMTP_HOST, settings.SMTP_PORT, timeout=10
-    ) as smtp:
-        smtp.starttls(context=ssl.create_default_context())
-        if settings.SMTP_USERNAME:
-            smtp.login(
-                settings.SMTP_USERNAME,
-                settings.SMTP_PASSWORD.get_secret_value()
-                if settings.SMTP_PASSWORD
-                else "",
-            )
-        smtp.send_message(message)
+    deliver(message)
 
 
 async def email(factory, job):
