@@ -37,10 +37,9 @@ export default function Login() {
       );
     } catch (err) {
       if (err instanceof ApiError && err.code === "EMAIL_UNVERIFIED") {
-        navigate(routes.verifyEmail.path, {
-          replace: true,
-          state: { from: location.state?.from },
-        });
+        setError(
+          "Verify your email before signing in. A fresh link is valid for 30 minutes. Contact your workspace administrator if you need help accessing it.",
+        );
         return;
       }
       setError(err instanceof Error ? err.message : "Unable to sign in.");

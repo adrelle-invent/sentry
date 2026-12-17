@@ -32,14 +32,15 @@ it("requires an explicit confirmation without displaying the signed token", () =
   expect(html).not.toContain("Email verified");
 });
 
-it("guides users without a verification link back to sign-in", () => {
-  const html = renderToStaticMarkup(
-    <MemoryRouter initialEntries={["/verify-email"]}>
-      <VerifyEmail />
-    </MemoryRouter>,
-  );
-  expect(html).toContain("verification email");
-  expect(html).toContain('href="/login"');
-  expect(html).not.toContain("API log");
-  expect(html).not.toContain(">Verify email</button>");
-});
+it.each([null, "session"])(
+  "skips the verification form on bare visits with %s",
+  (token) => {
+    vi.stubGlobal("sessionStorage", { getItem: () => token });
+    const html = renderToStaticMarkup(
+      <MemoryRouter initialEntries={["/verify-email"]}>
+        <VerifyEmail />
+      </MemoryRouter>,
+    );
+    expect(html).toBe("");
+  },
+);

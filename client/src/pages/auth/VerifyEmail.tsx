@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import { CircleCheck, Mail, MailWarning } from "lucide-react";
 import PublicShell from "@/components/PublicShell";
 import { api, isDemoMode } from "@/lib/api";
@@ -13,11 +13,21 @@ export default function VerifyEmail() {
   const [verified, setVerified] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const [error, setError] = useState("");
-  const canConfirm = token && !isDemoMode && !invalid && !verified;
+  if (!token) {
+    // The dashboard gate validates the session with /auth/me before rendering.
+    const hasSession = isDemoMode || sessionStorage.getItem("access_token");
+    return (
+      <Navigate
+        replace
+        to={hasSession ? routes.dashboard.path : routes.login.path}
+      />
+    );
+  }
+  const canConfirm = !isDemoMode && !invalid && !verified;
   const Icon = verified ? CircleCheck : invalid ? MailWarning : Mail;
 
   async function confirm() {
-    if (!canConfirm || busy) return;
+    if (!token || !canConfirm || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -72,18 +82,6 @@ export default function VerifyEmail() {
               </p>
             ) : isDemoMode ? (
               <p>Email verification is unavailable in demo mode.</p>
-            ) : !token ? (
-              <>
-                <p>
-                  Open the link in your AD. Sentry verification email to confirm
-                  your address. Links expire after 30 minutes.
-                </p>
-                <p className="card-description">
-                  Need a new link? Sign in again to request one. If you don’t
-                  have access to the email, contact your workspace
-                  administrator.
-                </p>
-              </>
             ) : (
               <>
                 <p>
