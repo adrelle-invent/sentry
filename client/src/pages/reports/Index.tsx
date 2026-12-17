@@ -1,3 +1,4 @@
+import PageHeader from "@/components/PageHeader";
 import AnnualHistory from "./AnnualHistory";
 import { useEffect, useState } from "react";
 import {
@@ -352,16 +353,8 @@ export default function ReportsList() {
   }, [key, period, service]);
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      <header className="flex flex-wrap justify-between items-center gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Reliability reports
-          </h1>
-          <p className="text-sm text-neutral-foreground mt-1">
-            Request success, latency and error budgets by service.{" "}
-            {isDemoMode && "Demo data."}
-          </p>
-        </div>
+      <PageHeader title="Reliability reports" description={<> Request success, latency and error budgets by service.{" "}
+            {isDemoMode && "Demo data."} </>}>
         <div className="flex gap-2">
           <button
             className="button button-outline"
@@ -380,7 +373,7 @@ export default function ReportsList() {
             Export CSV
           </button>
         </div>
-      </header>
+      </PageHeader>
       <div className="flex flex-wrap items-center gap-3">
         <div className="segmented-switcher">
           {(Object.keys(periods) as ReportPeriod[]).map((id) => (

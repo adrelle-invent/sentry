@@ -1,3 +1,4 @@
+import PageHeader from "@/components/PageHeader";
 import { useEffect, useState } from "react";
 import { api, isDemoMode, type Incident, type IncidentPage } from "@/lib/api";
 
@@ -73,13 +74,7 @@ export default function Incidents() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      <header className="flex flex-wrap justify-between items-center gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Incidents</h1>
-          <p className="text-sm text-neutral-foreground mt-1">
-            Error budget burn at each transition. Updates every minute. {isDemoMode && "Demo mode."}
-          </p>
-        </div>
+      <PageHeader title="Incidents" description={<> Error budget burn at each transition. Updates every minute. {isDemoMode && "Demo mode."} </>}>
         <div className="segmented-switcher">
           {(["active", "resolved"] as const).map((tab) => (
             <button key={tab} className={status === tab ? "segmented-tab active" : "segmented-tab"}
@@ -88,7 +83,7 @@ export default function Incidents() {
             </button>
           ))}
         </div>
-      </header>
+      </PageHeader>
       {failed && <p role="alert">Unable to refresh incidents. Retrying in one minute.</p>}
       {!failed && !page && <p role="status">Loading incidents…</p>}
       {page?.items.length === 0 && <p className="card-well">No {status} incidents on this page.</p>}

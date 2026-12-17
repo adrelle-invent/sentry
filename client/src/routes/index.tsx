@@ -1,3 +1,4 @@
+import RouteFallback from "@/components/RouteFallback";
 import ConsoleGate from "@/components/ConsoleGate";
 import { lazy, Suspense } from "react";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
@@ -18,13 +19,14 @@ const Login = lazy(() => import("@/pages/auth/Login"));
 const VerifyEmail = lazy(() => import("@/pages/auth/VerifyEmail"));
 
 const LoadingFallback = () => (
-  <div className="flex h-64 w-full items-center justify-center">
-    <RefreshCw className="h-8 w-8 animate-spin text-accent" />
+  <div role="status" className="flex h-64 w-full items-center justify-center">
+    <span className="sr-only">Loading page…</span>
+    <RefreshCw className="h-8 w-8 animate-spin text-primary" />
   </div>
 );
 
 const router = createBrowserRouter(
-  [
+  [{ errorElement: <RouteFallback />, children: [
     {
       path: routes.welcome.path,
       element: (
@@ -110,7 +112,8 @@ const router = createBrowserRouter(
         },
       ],
     },
-  ],
+    { path: "*", element: <RouteFallback /> },
+  ] }],
   {
     basename: import.meta.env.BASE_URL,
   },

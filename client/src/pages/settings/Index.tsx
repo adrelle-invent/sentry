@@ -1,7 +1,6 @@
+import PageHeader from "@/components/PageHeader";
 import { useSession } from "@/lib/session";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Link } from "react-router-dom";
-import { routes } from "@/routes/manifest";
 import { Dialog } from "radix-ui";
 import {
   KeyRound,
@@ -463,9 +462,7 @@ export default function WorkspaceSettings() {
       <p role="status" className="card-well">
         {error || "Loading workspace…"}
         {error && (
-          <Link className="button button-outline ml-3" state={{ settings: true }} to={routes.login.path}>
-            Sign in as administrator
-          </Link>
+          <button className="button button-outline ml-3" onClick={() => window.location.reload()}>Retry</button>
         )}
       </p>
     );
@@ -487,14 +484,7 @@ export default function WorkspaceSettings() {
   const title = action ? `${verb} ${labels[action.kind]}` : "";
   return (
     <div className="mx-auto max-w-6xl space-y-5">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Workspace settings
-        </h1>
-        <p className="text-sm text-neutral-foreground">
-          Manage telemetry sources, API access and workspace membership.
-        </p>
-      </header>
+      <PageHeader title="Workspace settings" description={<> Manage telemetry sources, API access and workspace membership. </>} />
       <Section
         icon={Server}
         tint=""

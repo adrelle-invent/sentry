@@ -1,3 +1,5 @@
+import { useSearchParams } from "react-router-dom";
+import PageHeader from "@/components/PageHeader";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import IssueActivity, { StatusBadge, UndoNotice, type UndoTarget } from "./IssueActivity";
@@ -19,6 +21,8 @@ import {
 } from "lucide-react";
 
 export default function IssuesList() {
+  const [params] = useSearchParams();
+  const [exportError, setExportError] = useState(false);
   const [metric, setMetric] = useState<Reliability>();
   const [issues, setIssues] = useState<AuditIssue[]>([]);
   const [selectedIssue, setSelectedIssue] = useState<AuditIssue | null>(null);
@@ -26,12 +30,12 @@ export default function IssuesList() {
   const [refreshing, setRefreshing] = useState(false);
   const [exporting, setExporting] = useState(false);
 
-  const [statusFilter, setStatusFilter] = useState<IssueStatus | "">("");
+  const [statusFilter, setStatusFilter] = useState<IssueStatus | "">(params.get("status") === "open" ? "open" : "");
   const [undo, setUndo] = useState<UndoTarget>();
   const [loadError, setLoadError] = useState("");
 
   // Filters State
-  const [searchId, setSearchId] = useState("");
+  const [searchId, setSearchId] = useState(params.get("id") ?? "");
   const [severityFilter, setSeverityFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [endpointFilter, setEndpointFilter] = useState("");
@@ -107,6 +111,7 @@ export default function IssuesList() {
 
   const handleExportPdf = async (scope: "all" | "single") => {
     try {
+      setExportError(false);
       setExporting(true);
       const payload: { filters?: Record<string, string | undefined>; issue_ids?: string[] } = {};
       
@@ -135,7 +140,7 @@ export default function IssuesList() {
       window.URL.revokeObjectURL(url);
     } catch (err) {
       console.error("Failed to export PDF:", err);
-      alert("Error generating PDF report. Please verify backend service connectivity.");
+      setExportError(true);
     } finally {
       setExporting(false);
     }
@@ -150,7 +155,7 @@ export default function IssuesList() {
       case "LOW":
         return "badge-success text-success bg-success/10 border-success/25";
       default:
-        return "badge-accent text-accent bg-accent/10 border-accent/25";
+        return "badge-accent text-primary bg-accent/10 border-accent/25";
     }
   };
 
@@ -173,18 +178,7 @@ export default function IssuesList() {
 
   return (
     <div className="flex flex-col gap-6 max-w-7xl mx-auto w-full px-1">
-      {/* Top Header Section */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <ShieldAlert className="h-6 w-6 text-accent" />
-            Issues
-          </h2>
-          <p className="text-muted-foreground text-sm">
-            Review grouped errors and fatal events, check priority scores, and download audit reports.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+      <PageHeader title="Issues" description="Review recurring errors, record fixes and export filtered results.">
           <button
             onClick={() => handleExportPdf("all")}
             disabled={exporting || issues.length === 0}
@@ -196,7 +190,7 @@ export default function IssuesList() {
             ) : (
               <FileDown className="h-4 w-4" />
             )}
-            <span>Export Filtered PDF</span>
+            <span>Export PDF</span>
           </button>
           <button
             onClick={handleRefresh}
@@ -205,13 +199,13 @@ export default function IssuesList() {
             type="button"
           >
             <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
-            <span>Sync</span>
+            <span>Refresh</span>
           </button>
-        </div>
-      </div>
+      </PageHeader>
+      {exportError && <p role="alert">Unable to export the report. Try again.</p>}
 
       {/* Audit Scorecard Summary Banner */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="card p-4 flex flex-col gap-1 bg-background/50 border border-border">
           <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Error-free logs · 24h</span>
           <span className={`text-2xl font-bold ${metric?.meets_target === false ? "text-danger" : "text-foreground"}`}>
@@ -345,7 +339,7 @@ export default function IssuesList() {
 
           {loading ? (
             <div className="flex h-64 items-center justify-center card bg-background border border-border">
-              <RefreshCw className="h-8 w-8 animate-spin text-accent" />
+              <RefreshCw className="h-8 w-8 animate-spin text-primary" />
             </div>
           ) : issues.length > 0 ? (
             <div className="flex flex-col gap-3 overflow-y-auto max-h-[600px] pr-1">
@@ -449,7 +443,7 @@ export default function IssuesList() {
                 <div className="flex flex-col gap-1">
                   <span className="text-xs text-muted-foreground uppercase font-semibold">Incident Endpoint</span>
                   <span className="font-mono text-sm font-bold text-foreground">
-                    <span className="text-accent mr-1.5">{selectedIssue.method}</span>
+                    <span className="text-primary mr-1.5">{selectedIssue.method}</span>
                     {selectedIssue.endpoint || "N/A"}
                   </span>
                 </div>
@@ -472,7 +466,7 @@ export default function IssuesList() {
               <div className="flex flex-col gap-4">
                 <div>
                   <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-1 flex items-center gap-1.5">
-                    <Layers className="h-4 w-4 text-accent" />
+                    <Layers className="h-4 w-4 text-primary" />
                     AI scenario
                   </h4>
                   <p className="text-sm text-foreground font-medium">{selectedIssue.scenario || "Analysis unavailable"}</p>
@@ -480,7 +474,7 @@ export default function IssuesList() {
 
                 <div>
                   <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-1 flex items-center gap-1.5">
-                    <Activity className="h-4 w-4 text-accent" />
+                    <Activity className="h-4 w-4 text-primary" />
                     Observed System Behavior
                   </h4>
                   <p className="text-sm text-muted-foreground leading-relaxed">{selectedIssue.observed_behavior}</p>
@@ -488,7 +482,7 @@ export default function IssuesList() {
 
                 <div>
                   <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-1 flex items-center gap-1.5">
-                    <Cpu className="h-4 w-4 text-accent" />
+                    <Cpu className="h-4 w-4 text-primary" />
                     Possible cause · AI
                   </h4>
                   <p className="text-sm text-muted-foreground leading-relaxed">{selectedIssue.root_cause || "Analysis unavailable"}</p>
@@ -525,7 +519,7 @@ export default function IssuesList() {
               {/* Supporting Telemetry Hash Evidence */}
               <div className="flex flex-col gap-3 border-t border-border pt-4">
                 <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                  <Terminal className="h-4 w-4 text-accent" />
+                  <Terminal className="h-4 w-4 text-primary" />
                   Latest trace and attributes
                 </h4>
                 <div className="bg-muted p-4 rounded border border-border font-mono text-[11px] text-muted-foreground flex flex-col gap-2 max-h-[150px] overflow-y-auto">
