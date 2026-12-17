@@ -1,0 +1,27 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, expect, it, vi } from "vitest";
+import ConsoleGate from "@/components/ConsoleGate";
+import VerifyEmail from "@/pages/auth/VerifyEmail";
+
+afterEach(() => vi.unstubAllGlobals());
+
+it.each([null, "unverified-token"])("keeps console data hidden until the API validates %s", (token) => {
+  vi.stubGlobal("sessionStorage", { getItem: () => token });
+  const html = renderToStaticMarkup(
+    <MemoryRouter initialEntries={["/issues"]}>
+      <ConsoleGate>private issue details</ConsoleGate>
+    </MemoryRouter>,
+  );
+  expect(html).not.toContain("private issue details");
+  if (token) expect(html).toContain("Checking session");
+});
+
+it("requires an explicit confirmation without displaying the signed token", () => {
+  vi.stubGlobal("window", { location: { hash: "#token=private-link" } });
+  const html = renderToStaticMarkup(<MemoryRouter><VerifyEmail /></MemoryRouter>);
+  expect(html).toContain("Verify email");
+  expect(html).toContain("<button");
+  expect(html).not.toContain("private-link");
+  expect(html).not.toContain("Email verified");
+});
