@@ -79,3 +79,4 @@ run_api python -m scripts.validate_notifications
 if [[ ${TEST_HISTORY:-0} == 1 ]]; then
     run_api env PYTHONPATH="${HISTORY_PYTHONPATH:-}" python -m scripts.validate_history
 fi
+run_api python -m scripts.validate_insights

@@ -30,6 +30,7 @@ from modules.telemetry.schemas.event import (
     PaginatedEventsResponse,
 )
 from modules.telemetry.services import lifecycle
+from modules.telemetry.services.annual import annual_report
 from modules.telemetry.services.embeddings import related_fixes
 from modules.telemetry.services.event_service import EventService
 from modules.telemetry.services.metrics import Period, report, window
@@ -178,6 +179,15 @@ async def get_event_alerts(db: SessionDep):
         }
         for job in jobs
     ]
+
+
+@router.get("/reports/annual")
+async def annual(
+    db: SessionDep,
+    year: int = Query(ge=1, le=9998),
+    service_id: UUID | None = None,
+):
+    return await annual_report(db, year, service_id)
 
 
 @router.get("/reports")
