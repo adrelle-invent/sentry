@@ -3,18 +3,23 @@
 import asyncio
 import os
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from uuid import uuid4
 
 from sqlalchemy import select, text
 
 import models  # noqa: F401
 from core.config import settings
 from core.database import async_session_factory as factory
+from modules.telemetry.history_worker import maintain
 from modules.telemetry.models.event import Event
 from modules.telemetry.models.issue import Issue
 from modules.telemetry.services.archive import archive_batch, cleanup, restore
 from modules.telemetry.services.metrics import report
 from modules.telemetry.services.rollups import compact
+from scripts.restore_archive import recover
 
 
 class Storage:
@@ -27,6 +32,9 @@ class Storage:
         if self.mode == "offline":
             raise OSError("interrupted")
         return data if self.mode == "ok" else b"bad"
+
+    def download(self, key):
+        return self.data[key]
 
     def delete(self, key):
         self.data.pop(key, None)
@@ -46,6 +54,8 @@ async def main():
         )
         wid, sid = issue.workspace_id, issue.service_id
         iid = issue.id
+        issue.last_seen_at = now - timedelta(days=30, minutes=1)
+        issue.evidence = {"attributes": {"secret": "private-token"}}
         issue.occurrence_count += 1
         occurrences = issue.occurrence_count
 
@@ -104,6 +114,8 @@ async def main():
             assert await db.scalar(
                 select(Event.id).where(Event.idempotency_key == "ancient")
             )
+    assert await cleanup(factory, store, wid, now) == 1
+    assert not store.data
     store.mode = "ok"
     count = 0
     while n := await archive_batch(factory, store, wid, now):
@@ -111,7 +123,10 @@ async def main():
     assert count == 4
     assert await reports() == before
     async with factory.begin() as db:
-        assert (await db.get(Issue, iid)).occurrence_count == occurrences
+        retained = await db.get(Issue, iid)
+        assert retained.occurrence_count == occurrences
+        assert retained.evidence["attributes"]["level"] == "error"
+        assert "secret" not in retained.evidence["attributes"]
         assert (
             await db.scalar(
                 text(
@@ -156,14 +171,24 @@ async def main():
             select(Event.id).where(Event.idempotency_key == "log")
         )
     assert await reports() == before
+    key = next(r["object_key"] for r in manifests if r["expires_at"] > now)
+    with TemporaryDirectory() as folder:
+        output = Path(folder) / "restore.parquet"
+        try:
+            await recover(factory, store, uuid4(), key, output)
+        except ValueError:
+            assert not output.exists()
+        else:
+            raise AssertionError("Cross-tenant partition exposed")
+        assert await recover(factory, store, wid, key, output) > 0
+        assert output.read_bytes() == store.data[key]
     async with factory.begin() as db:
         db.add(event("late", timedelta(days=8)))
     late = await reports()
     assert late[1]["current"]["events"] == before[1]["current"]["events"] + 1
-    await roll()
-    assert await archive_batch(factory, store, wid, now) == 1
+    assert await maintain(store, wid)
     assert await reports() == late
-    assert await cleanup(factory, store, wid, now) == 1
+    assert await cleanup(factory, store, wid, now) == 0
     await cleanup(factory, store, wid, now + timedelta(days=91))
     assert not store.data
     print(

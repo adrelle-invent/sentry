@@ -58,6 +58,9 @@ class S3:
 
     def upload(self, key, data):
         self.client.put_object(Bucket=self.bucket, Key=key, Body=data)
+        return self.download(key)
+
+    def download(self, key):
         with self.client.get_object(Bucket=self.bucket, Key=key)[
             "Body"
         ] as body:
@@ -126,6 +129,17 @@ async def expire(db, wid, key, rows, now):
             (issue_history.sample->>'fatal')::boolean OR (excluded.sample->>'fatal')::boolean)"""),
         params,
     )
+    # Replace the retained sample only when its latest raw occurrence expires.
+    # A concurrently received newer issue sample must stay intact.
+    if any(r["issue_id"] for r in rows):
+        await db.execute(
+            text("""UPDATE issues i SET evidence=json_build_object(
+            'attributes', json_build_object('level',e.level,'occurred_at',e.occurred_at))
+            FROM events e WHERE i.workspace_id=:wid AND e.workspace_id=i.workspace_id
+            AND i.id=e.issue_id AND e.id=ANY(CAST(:ids AS uuid[]))
+            AND e.occurred_at=i.last_seen_at"""),
+            params,
+        )
     result = await db.execute(
         text("""UPDATE event_archives SET verified_at=now()
         WHERE workspace_id=:wid AND object_key=:key AND expired_at IS NULL AND verified_at IS NULL"""),
@@ -161,7 +175,8 @@ async def archive_batch(factory, store, wid, now: datetime, days: int = 90):
             text("""INSERT INTO event_archives
             (workspace_id,object_key,checksum,row_count,byte_count,expires_at)
             VALUES (:wid,:key,:digest,:count,:size,:expires)
-            ON CONFLICT(object_key) DO NOTHING"""),
+            ON CONFLICT(object_key) DO UPDATE SET expired_at=NULL
+            WHERE event_archives.verified_at IS NULL"""),
             {
                 "wid": wid,
                 "key": key,
@@ -189,7 +204,7 @@ async def cleanup(factory, store, wid, now):
             await db.scalars(
                 text("""SELECT object_key FROM event_archives
             WHERE workspace_id=:wid AND expires_at<=:now AND expired_at IS NULL
-            AND verified_at IS NOT NULL ORDER BY expires_at LIMIT 100"""),
+            ORDER BY expires_at LIMIT 100"""),
                 {"wid": wid, "now": now},
             )
         ).all()
