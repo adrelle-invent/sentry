@@ -51,6 +51,7 @@ jobs:
 
       - name: Run backend tests
         env:
+          APP_KEY: ci_tests_only_1234567890abcdef1234567890
           DB_DATABASE: test_db
           DB_USERNAME: test_user
           DB_PASSWORD: test_password

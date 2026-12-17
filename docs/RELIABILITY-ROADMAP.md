@@ -105,7 +105,7 @@ The [history worker](TELEMETRY-PIPELINE.md#history-and-verified-expiry) is opt-i
 | 3. Delivery (implemented) | In-app and email preferences through the outbox | [Delivery replay](../server/scripts/validate_notifications.py) checks recipient isolation, duplicate fanout, expired lease reclamation and simulated SMTP failure and retry |
 | 4. History (implemented) | Durable rollups, verified archives and expiry | [History replay](../server/scripts/validate_history.py) compares rolling reports and issue totals, restores verified partitions and exercises upload failure, late events and replay |
 | 5. Similar fixes and reports (implemented) | Contextual vector retrieval and annual summaries | [Insights replay](../server/scripts/validate_insights.py) checks scoped pgvector ranking using controlled vectors and verifies a year without raw events. [Model evaluation](../server/scripts/check_relevance.py) requires a configured provider |
-| 6. Console access (implemented) | Verified sign-in, role guards, administrator resets and local log verification | [Authentication replay](../server/scripts/validate_auth.py) checks one-time verification, role boundaries and session invalidation |
+| 6. Console access (implemented) | Verified sign-in, role guards, password changes and local log verification | [Authentication replay](../server/scripts/validate_auth.py) checks one-time verification, role boundaries and session invalidation |
 
 ### Scaling experiment across phases
 
