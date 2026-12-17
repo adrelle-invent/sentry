@@ -22,6 +22,7 @@ export default function Login() {
     try {
       if (!isDemoMode) {
         const result = await api.login(email.trim(), password);
+        sessionStorage.removeItem("resend_token");
         sessionStorage.setItem("access_token", result.access_token);
       }
       const destination = location.state?.from;
@@ -37,11 +38,25 @@ export default function Login() {
       );
     } catch (err) {
       if (err instanceof ApiError && err.code === "EMAIL_UNVERIFIED") {
+        const data = err.details;
+        if (
+          !data ||
+          typeof data !== "object" ||
+          !("resend_token" in data) ||
+          typeof data.resend_token !== "string" ||
+          !("email" in data) ||
+          typeof data.email !== "string"
+        ) {
+          setError(err.message);
+          return;
+        }
+        sessionStorage.removeItem("access_token");
+        sessionStorage.setItem("resend_token", data.resend_token);
         navigate(routes.verifyEmail.path, {
           replace: true,
           state: {
             pendingVerification: true,
-            email: email.trim(),
+            email: data.email,
             from: location.state?.from,
           },
         });

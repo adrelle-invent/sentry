@@ -15,7 +15,9 @@ export default function VerifyEmail() {
   const [verified, setVerified] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const [error, setError] = useState("");
-  const pending = !token && state?.pendingVerification === true;
+  const resendToken = sessionStorage.getItem("resend_token");
+  const pending =
+    !token && state?.pendingVerification === true && !!resendToken;
   if (!token && !pending) {
     // The dashboard gate validates the session with /auth/me before rendering.
     const hasSession = isDemoMode || sessionStorage.getItem("access_token");
@@ -40,6 +42,7 @@ export default function VerifyEmail() {
         "",
         window.location.pathname,
       );
+      sessionStorage.removeItem("resend_token");
       setVerified(true);
     } catch (err) {
       if (err instanceof ApiError && err.code === "INVALID_VERIFICATION") {
@@ -95,14 +98,14 @@ export default function VerifyEmail() {
                   The link expires in 30 minutes. If you need help accessing it,
                   contact your workspace administrator.
                 </p>
-                <ResendVerification email={state.email} />
+                <ResendVerification token={resendToken} />
               </>
             ) : verified ? (
               <p role="status">Your account is ready. Sign in to continue.</p>
             ) : invalid ? (
               <p role="alert">
-                This link is invalid, expired, or already used. Request a new
-                link or sign in if you already verified your email.
+                This link is invalid, expired, or already used. Sign in to
+                continue or request a fresh link.
               </p>
             ) : isDemoMode ? (
               <p>Email verification is unavailable in demo mode.</p>
@@ -126,7 +129,9 @@ export default function VerifyEmail() {
                 {error}
               </p>
             )}
-            {invalid && <ResendVerification />}
+            {invalid && resendToken && (
+              <ResendVerification token={resendToken} />
+            )}
             {(verified || invalid || isDemoMode) && (
               <Link
                 className={`button w-full ${verified ? "button-primary" : "button-outline"}`}

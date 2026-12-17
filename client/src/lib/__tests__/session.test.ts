@@ -62,10 +62,10 @@ it("submits account recovery and personal changes through separate endpoints", a
   ]);
 });
 
-it("requests a verification link using only the email address", async () => {
+it("requests a verification link using only the scoped token", async () => {
   const request = vi.spyOn(http, "request").mockResolvedValue({ data: { accepted: true } });
-  await api.resendVerification("member@example.org");
+  await api.resendVerification("resend-only");
   expect(request).toHaveBeenCalledWith(expect.objectContaining({
-    url: "/auth/resend-verification", method: "POST", data: { email: "member@example.org" },
+    url: "/auth/resend-verification", method: "POST", data: { token: "resend-only" },
   }));
 });

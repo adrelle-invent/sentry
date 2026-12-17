@@ -273,8 +273,8 @@ export const api = {
   resetPassword: (token:string, new_password:string) => fetchApi("/auth/reset-password",{method:"POST",body:{token,new_password}}),
   changePassword: (current_password:string,new_password:string) => fetchApi("/auth/change-password",{method:"POST",body:{current_password,new_password}}),
   updateProfile: (first_name:string,last_name:string) => fetchApi<SessionUser>("/auth/me",{method:"PATCH",body:{first_name,last_name}}),
-  resendVerification: (email: string) =>
-    fetchApi<{ accepted: boolean }>("/auth/resend-verification", { method: "POST", body: { email } }),
+  resendVerification: (token: string) =>
+    fetchApi<{ accepted: boolean }>("/auth/resend-verification", { method: "POST", body: { token } }),
   verifyEmail: (token: string) =>
     fetchApi<{ verified: boolean }>("/auth/verify-email", { method: "POST", body: { token } }),
   inbox: () => fetchApi<Inbox>("/notifications"),

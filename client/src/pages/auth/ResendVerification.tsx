@@ -1,9 +1,9 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { Mail } from "lucide-react";
 import { api } from "@/lib/api";
 import { ApiError } from "@/lib/http";
 
-export default function ResendVerification({ email }: { email?: string }) {
+export default function ResendVerification({ token }: { token: string }) {
   const [busy, setBusy] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState("");
@@ -15,20 +15,20 @@ export default function ResendVerification({ email }: { email?: string }) {
     return () => window.clearTimeout(timer);
   }, [seconds]);
 
-  async function resend(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function resend() {
     if (busy || seconds) return;
-    const address =
-      email || String(new FormData(event.currentTarget).get("email")).trim();
     setBusy(true);
     setError("");
     setAccepted(false);
     try {
-      await api.resendVerification(address);
+      await api.resendVerification(token);
       setAccepted(true);
       setSeconds(60);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 429) {
+      if (err instanceof ApiError && err.code === "RESEND_EXPIRED") {
+        sessionStorage.removeItem("resend_token");
+        window.location.replace(import.meta.env.BASE_URL + "login");
+      } else if (err instanceof ApiError && err.status === 429) {
         setError(
           "Too many requests. Please wait a minute before trying again.",
         );
@@ -42,24 +42,11 @@ export default function ResendVerification({ email }: { email?: string }) {
   }
 
   return (
-    <form className="space-y-3" onSubmit={resend}>
-      {!email && (
-        <label className="form-group">
-          <span className="form-label">Account email</span>
-          <input
-            type="email"
-            name="email"
-            className="form-input"
-            required
-            autoComplete="email"
-            disabled={busy || seconds > 0}
-            onChange={() => setAccepted(false)}
-          />
-        </label>
-      )}
+    <div className="space-y-3">
       <button
         className="button button-primary w-full"
-        type="submit"
+        type="button"
+        onClick={resend}
         disabled={busy || seconds > 0}
       >
         <Mail size={16} aria-hidden="true" />
@@ -71,8 +58,7 @@ export default function ResendVerification({ email }: { email?: string }) {
       </button>
       {accepted && (
         <p role="status" className="card-description">
-          Request received. If your account still needs verification, a new link
-          will be valid for 30 minutes.
+          A new verification link is ready. It expires in 30 minutes.
         </p>
       )}
       {error && (
@@ -80,6 +66,6 @@ export default function ResendVerification({ email }: { email?: string }) {
           {error}
         </p>
       )}
-    </form>
+    </div>
   );
 }

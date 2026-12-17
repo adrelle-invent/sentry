@@ -21,6 +21,7 @@ it.each([null, "unverified-token"])(
 );
 
 it("requires an explicit confirmation without displaying the signed token", () => {
+  vi.stubGlobal("sessionStorage", { getItem: () => null });
   const html = renderToStaticMarkup(
     <MemoryRouter initialEntries={["/verify-email#token=private-link"]}>
       <VerifyEmail />
@@ -46,6 +47,7 @@ it.each([null, "session"])(
 );
 
 it("shows pending instructions after unverified login without allowing confirmation", () => {
+  vi.stubGlobal("sessionStorage", { getItem: () => "resend-only" });
   const html = renderToStaticMarkup(
     <MemoryRouter
       initialEntries={[
@@ -60,6 +62,8 @@ it("shows pending instructions after unverified login without allowing confirmat
   );
   expect(html).toContain("Verify your email before signing in");
   expect(html).toContain("member@example.org");
+  expect(html).not.toContain("<input");
+  expect(html).not.toContain("resend-only");
   expect(html).toContain("Resend verification link");
   expect(html).toContain('aria-label="Log out"');
   expect(html).not.toContain('href="/login"');

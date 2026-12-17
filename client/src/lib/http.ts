@@ -10,7 +10,7 @@ export interface FastApiErrorItem {
 }
 
 export interface FastApiErrorEnvelope {
-  data: null;
+  data: { resend_token: string; email: string } | null;
   errors: FastApiErrorItem[];
   message: string | null;
   status_code: number;
@@ -67,7 +67,7 @@ function normalizeAxiosError(error: AxiosError<unknown>): ApiError {
     const code = firstErr?.code ?? record.code;
     return new ApiError(message, status, {
       code,
-      details: record.errors ?? payload,
+      details: code === "EMAIL_UNVERIFIED" ? record.data : record.errors ?? payload,
       cause: error,
     });
   }

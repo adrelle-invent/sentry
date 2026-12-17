@@ -12,6 +12,7 @@ export default function SignOutButton({
       aria-label={label}
       onClick={() => {
         sessionStorage.removeItem("access_token");
+        sessionStorage.removeItem("resend_token");
         window.location.replace(import.meta.env.BASE_URL + "login");
       }}
     >
