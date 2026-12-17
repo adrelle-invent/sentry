@@ -15,6 +15,41 @@ from common.pagination import PaginatedResponse, PaginationParams
 from modules.telemetry.enums import EventLevel
 
 
+def validate_completion(attributes: dict[str, Any]) -> None:
+    status = attributes.get("http_status_code")
+    duration = attributes.get("duration_ms")
+    if type(status) is not int or not 200 <= status <= 599:
+        raise ValueError(
+            "A completed request requires http_status_code between 200 and 599"
+        )
+    if type(duration) not in (int, float) or not 0 <= duration <= 86400000:
+        raise ValueError(
+            "A completed request requires numeric duration_ms between 0 and 86400000"
+        )
+    for key in ("http_method", "http_endpoint"):
+        if not (attributes.get(key) or "").strip():
+            raise ValueError(f"A completed request requires {key}")
+
+
+# PostgreSQL text/JSON values cannot contain NUL.
+def validate_json_value(value: Any, depth: int = 0) -> None:
+    if depth > 32:
+        raise ValueError("Event attributes exceed 32 nested levels")
+    if isinstance(value, float) and not isfinite(value):
+        raise ValueError("Non-finite numbers are not supported")
+    if isinstance(value, str):
+        if "\x00" in value:
+            raise ValueError("NUL characters are not supported")
+        value.encode("utf-8")
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            validate_json_value(k, depth + 1)
+            validate_json_value(v, depth + 1)
+    elif isinstance(value, list):
+        for v in value:
+            validate_json_value(v, depth + 1)
+
+
 class EventBase(BaseModel):
     workspace_id: UUID
     service_id: UUID
@@ -55,42 +90,8 @@ class EventCreate(EventBase):
                 )
 
         if self.event_type == "http.request.completed":
-            status = self.attributes.get("http_status_code")
-            duration = self.attributes.get("duration_ms")
-            if type(status) is not int or not 200 <= status <= 599:
-                raise ValueError(
-                    "A completed request requires http_status_code between 200 and 599"
-                )
-            if (
-                type(duration) not in (int, float)
-                or not 0 <= duration <= 86400000
-            ):
-                raise ValueError(
-                    "A completed request requires numeric duration_ms between 0 and 86400000"
-                )
-            for key in ("http_method", "http_endpoint"):
-                if not (self.attributes.get(key) or "").strip():
-                    raise ValueError(f"A completed request requires {key}")
-
-        # PostgreSQL text/JSON values cannot contain NUL.
-        def check(value, depth=0):
-            if depth > 32:
-                raise ValueError("Event attributes exceed 32 nested levels")
-            if isinstance(value, float) and not isfinite(value):
-                raise ValueError("Non-finite numbers are not supported")
-            if isinstance(value, str):
-                if "\x00" in value:
-                    raise ValueError("NUL characters are not supported")
-                value.encode("utf-8")
-            elif isinstance(value, dict):
-                for k, v in value.items():
-                    check(k, depth + 1)
-                    check(v, depth + 1)
-            elif isinstance(value, list):
-                for v in value:
-                    check(v, depth + 1)
-
-        check(
+            validate_completion(self.attributes)
+        validate_json_value(
             [
                 self.message,
                 self.trace_id,
