@@ -8,15 +8,11 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { routes } from "@/routes/manifest";
-import { isDemoMode } from "@/lib/api";
 import AppLogo from "@/components/AppLogo";
 import PublicShell from "@/components/PublicShell";
-import IncidentExample from "./IncidentExample";
-import DashboardPreview from "./DashboardPreview";
 
 const links = [
-  ["Dashboard preview", "#preview"],
-  ["Features", "#features"],
+  ["SLO calculator", "#calculator"],
   ["How it works", "#workflow"],
 ];
 
@@ -35,103 +31,117 @@ const steps = [
   ],
 ];
 
-function Features() {
-  const [target, setTarget] = useState(99.9);
-  const allowed = Math.round((1_000_000_000 * (100 - target)) / 100);
+function Calculator() {
+  const [volume, setVolume] = useState("");
+  const [success, setSuccess] = useState(9990);
+  const [latency, setLatency] = useState(9500);
+  const requests = Number(volume);
+  const valid =
+    /^\d+$/.test(volume) && Number.isSafeInteger(requests) && requests > 0;
+  const budgets = [
+    {
+      name: "Request success",
+      icon: Target,
+      targets: [9900, 9990, 9999],
+      value: success,
+      select: setSuccess,
+      unit: "server failure",
+    },
+    {
+      name: "Latency within 500 ms",
+      icon: ChartNoAxesCombined,
+      targets: [9000, 9500, 9900],
+      value: latency,
+      select: setLatency,
+      unit: "request",
+    },
+  ];
   return (
     <section
-      id="features"
-      className="scroll-mt-4 mx-auto max-w-6xl py-14 sm:py-20"
+      id="calculator"
+      className="scroll-mt-5 mx-auto max-w-5xl pb-14 sm:pb-20"
     >
-      <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight text-center">
-        What does your SLO allow?
-      </h2>
-      <div className="mt-8 grid md:grid-cols-2 gap-5">
-        <article className="card p-5 sm:p-7 gap-4">
-          <Target className="text-primary" size={22} />
-          <h3 className="text-xl font-semibold tracking-tight">
-            Set a request success target
-          </h3>
-          <p className="text-sm leading-6 text-neutral-foreground">
-            Try a different target to see how many failures fit within the error
-            budget for 1 billion checkout requests.
-          </p>
-          <div className="mt-auto rounded-lg bg-background border p-4 space-y-4">
-            <div
-              className="segmented-switcher"
-              role="group"
-              aria-label="Sample success target"
-            >
-              {[99, 99.9, 99.99].map((value) => (
-                <button
-                  key={value}
-                  aria-pressed={value === target}
-                  onClick={() => setTarget(value)}
-                  className={`segmented-tab ${value === target ? "active" : ""}`}
-                >
-                  {value}%
-                </button>
-              ))}
-            </div>
-            <p role="status" className="text-sm">
-              <strong className="text-2xl tabular-nums mr-1">
-                {allowed.toLocaleString()}
-              </strong>{" "}
-              failures allowed in 30 days
+      <div className="card shadow-lg overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-5 p-5 sm:p-7 border-b">
+          <div className="space-y-1">
+            <h2 className="text-xl font-semibold tracking-tight">
+              What does your SLO allow?
+            </h2>
+            <p className="text-sm text-neutral-foreground">
+              Enter your 30-day request volume and choose a target for each
+              objective.
             </p>
           </div>
-        </article>
-        <article className="card p-5 sm:p-7 gap-4">
-          <ChartNoAxesCombined className="text-primary" size={22} />
-          <h3 className="text-xl font-semibold tracking-tight">
-            Track response times separately
-          </h3>
-          <p className="text-sm leading-6 text-neutral-foreground">
-            A successful request can still be slow. Choose the share of requests
-            that should finish within 500 ms for each service.
-          </p>
-          <div className="mt-auto rounded-lg bg-background border p-4 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium">
-              Sample latency report{" "}
-              <span className="text-xs text-neutral-foreground">
-                95% target
-              </span>
-            </div>
-            {[
-              ["checkout-api", 98.1],
-              ["search-api", 91.2],
-            ].map(([name, value]) => (
-              <div
-                key={name}
-                className="flex items-center gap-3 text-xs tabular-nums"
-              >
-                <span className="w-20">{name}</span>
-                <div className="flex-1 h-2 relative rounded-full bg-muted">
-                  <div
-                    className={`h-full rounded-full ${Number(value) >= 95 ? "bg-primary" : "bg-danger"}`}
-                    style={{ width: value + "%" }}
-                  />
-                  <span className="absolute left-[95%] -top-1 h-4 border-l border-foreground" />
-                </div>
-                <span>{value}%</span>
-              </div>
-            ))}
+          <div className="form-group w-full sm:w-60">
+            <label htmlFor="volume" className="form-label">
+              Eligible requests
+            </label>
+            <input
+              className="form-input"
+              id="volume"
+              inputMode="numeric"
+              value={volume}
+              onChange={(event) => setVolume(event.target.value.trim())}
+              placeholder="Enter request count"
+              aria-invalid={!!volume && !valid}
+              aria-describedby={volume && !valid ? "volume-error" : undefined}
+            />
+            {volume && !valid && (
+              <p id="volume-error" role="alert" className="form-error">
+                Enter a positive whole number up to{" "}
+                {Number.MAX_SAFE_INTEGER.toLocaleString()}.
+              </p>
+            )}
           </div>
-        </article>
+        </div>
+        <div className="grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x bg-background">
+          {budgets.map(({ name, icon: Icon, targets, value, select, unit }) => {
+            const allowed = valid
+              ? (BigInt(requests) * BigInt(10000 - value)) / 10000n
+              : null;
+            return (
+              <div key={name} className="p-5 sm:p-7 space-y-4">
+                <h3 className="flex items-center gap-2 font-semibold">
+                  <Icon size={18} className="text-primary" />
+                  {name}
+                </h3>
+                <div
+                  className="segmented-switcher"
+                  role="group"
+                  aria-label={name}
+                >
+                  {targets.map((target) => (
+                    <button
+                      key={target}
+                      aria-pressed={value === target}
+                      onClick={() => select(target)}
+                      className={`segmented-tab ${value === target ? "active" : ""}`}
+                    >
+                      {target / 100}%
+                    </button>
+                  ))}
+                </div>
+                <p role="status" className="text-sm text-neutral-foreground">
+                  <strong className="text-2xl text-foreground tabular-nums mr-1">
+                    {allowed?.toLocaleString() ?? "—"}
+                  </strong>{" "}
+                  {unit}
+                  {allowed === 1n ? "" : "s"}
+                  {unit === "request" && " over 500 ms"} allowed
+                </p>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </section>
   );
 }
 
 export default function Welcome() {
-  const signedIn = !isDemoMode && !!sessionStorage.getItem("access_token");
-  const destination =
-    signedIn || isDemoMode ? routes.dashboard.path : routes.login.path;
-  const action = signedIn
-    ? "Open dashboard"
-    : isDemoMode
-      ? "Explore demo"
-      : "Sign in to console";
+  const signedIn = !!sessionStorage.getItem("access_token");
+  const destination = signedIn ? routes.dashboard.path : routes.login.path;
+  const action = signedIn ? "Open dashboard" : "Sign in to console";
   return (
     <PublicShell
       navigation={
@@ -146,7 +156,7 @@ export default function Welcome() {
             </a>
           ))}
           <Link to={destination} className="button button-outline">
-            {signedIn ? "Dashboard" : isDemoMode ? "Demo" : "Sign in"}
+            {signedIn ? "Dashboard" : "Sign in"}
             <ArrowRight size={15} />
           </Link>
         </>
@@ -172,21 +182,20 @@ export default function Welcome() {
               {action}
               <ArrowRight size={16} />
             </Link>
-            <a href="#preview" className="button button-outline button-lg">
-              Explore preview <ChevronDown size={16} />
+            <a href="#calculator" className="button button-outline button-lg">
+              Calculate your budget <ChevronDown size={16} />
             </a>
           </div>
         </section>
-        <DashboardPreview />
-        <Features />
+        <Calculator />
       </div>
       <section id="workflow" className="bg-card border-y px-4 sm:px-8">
-        <div className="mx-auto max-w-6xl py-14 sm:py-20 grid gap-10 lg:grid-cols-2 lg:gap-16 items-center">
+        <div className="mx-auto max-w-6xl py-14 sm:py-20">
           <div>
             <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight text-balance">
               From request to recovery
             </h2>
-            <ol className="mt-8 space-y-6">
+            <ol className="mt-8 grid md:grid-cols-3 gap-6">
               {steps.map(([title, text], i) => (
                 <li className="flex gap-4" key={title}>
                   <span className="grid place-items-center rounded-full bg-primary/10 text-primary text-sm font-semibold size-8 shrink-0">
@@ -201,12 +210,7 @@ export default function Welcome() {
                 </li>
               ))}
             </ol>
-            <p className="mt-6 text-sm text-neutral-foreground">
-              Explore the checkout incident at each stage, then use annual
-              reports to see how often issues returned.
-            </p>
           </div>
-          <IncidentExample />
         </div>
       </section>
       <footer className="w-full mx-auto max-w-6xl px-4 py-10 flex flex-wrap items-start justify-between gap-6 text-sm">

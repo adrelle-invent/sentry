@@ -7,25 +7,43 @@ async function login(page: Page) {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 
-test("preview explains the budget and supports keyboard scrolling", async ({
+test("public budgets depend on entered traffic and round down to whole requests", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Explore preview" }).click();
-  const list = page.getByRole("region", { name: "Service performance" });
-  await list.focus();
-  await page.keyboard.press("End");
-  await expect
-    .poll(() => list.evaluate((el) => el.scrollTop))
-    .toBeGreaterThan(0);
-  await page.getByRole("button", { name: "Before" }).click();
-  await expect(page.getByText(/8% of its error budget/)).toBeVisible();
-  await page.getByRole("button", { name: "After" }).click();
-  await expect(page.getByText(/incident has closed/)).toBeVisible();
+  await page.getByRole("link", { name: "Calculate your budget" }).click();
+  const volume = page.getByLabel("Eligible requests");
+  await expect(volume).toHaveValue("");
+  await volume.fill("-4");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await volume.fill("1999");
+  await expect(page.getByRole("status")).toHaveText([
+    "1 server failure allowed",
+    "99 requests over 500 ms allowed",
+  ]);
   await page.getByRole("button", { name: "99.99%" }).click();
-  await expect(page.getByText("100,000", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Recover", exact: true }).click();
-  await expect(page.getByText("Five healthy checks in a row")).toBeVisible();
+  await expect(page.getByRole("status").first()).toHaveText(
+    "0 server failures allowed",
+  );
+});
+test("a failed login cannot open the console", async ({ page }) => {
+  await page.route("**/auth/login", (r) =>
+    r.fulfill({
+      status: 401,
+      json: {
+        errors: [
+          { code: "UNAUTHORIZED", message: "Invalid email or password" },
+        ],
+      },
+    }),
+  );
+  await page.goto("/login");
+  await login(page);
+  await expect(page.getByRole("alert")).toContainText(
+    "Invalid email or password",
+  );
+  await page.goto("/settings");
+  await expect(page).toHaveURL(/\/login$/);
 });
 
 test("password visibility preserves input without submitting", async ({

@@ -1,26 +1,10 @@
-import type { ReactNode } from "react";
 import MetricGrid from "@/components/MetricGrid";
 import { compliance } from "@/lib/compliance";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, Target, Activity, Siren, Server } from "lucide-react";
-import type { Report, ServiceReport, Measurements } from "@/lib/api";
+import type { Report, ServiceReport } from "@/lib/api";
 import { canManage, useSession } from "@/lib/session";
 import { routes } from "@/routes/manifest";
-
-type ServiceSummary = Pick<
-  ServiceReport,
-  "service_id" | "name" | "environment" | "objectives"
-> & {
-  current: Pick<
-    Measurements,
-    | "requests"
-    | "success_percent"
-    | "latency_percent"
-    | "success_met"
-    | "latency_met"
-    | "budget_used_percent"
-  >;
-};
 
 function Metric({
   value,
@@ -47,7 +31,7 @@ function ServiceRow({
   service,
   defaults,
 }: {
-  service: ServiceSummary;
+  service: ServiceReport;
   defaults: Report["objectives"];
 }) {
   const { current, name, environment, objectives = defaults } = service;
@@ -112,15 +96,9 @@ function ServiceRow({
 export default function ServiceObjectives({
   report,
   activeIncidents,
-  action,
 }: {
-  report: {
-    services: ServiceSummary[];
-    objectives: Report["objectives"];
-    current: Pick<Measurements, "requests" | "failures">;
-  };
+  report: Report;
   activeIncidents: number | string;
-  action?: ReactNode;
 }) {
   const user = useSession();
   const { services, current } = report;
@@ -169,14 +147,12 @@ export default function ServiceObjectives({
               {current.failures.toLocaleString()} server failures
             </p>
           </div>
-          {action ?? (
-            <Link
-              className="button button-outline button-sm"
-              to={routes.reports.path}
-            >
-              View reports <ArrowUpRight size={14} />
-            </Link>
-          )}
+          <Link
+            className="button button-outline button-sm"
+            to={routes.reports.path}
+          >
+            View reports <ArrowUpRight size={14} />
+          </Link>
         </header>
         {!services.length ? (
           <div className="p-5 space-y-3 text-sm">
