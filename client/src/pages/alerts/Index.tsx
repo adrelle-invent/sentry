@@ -1,5 +1,7 @@
+import EmptyState from "@/components/EmptyState";
+import Loading from "@/components/Loading";
 import { useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Send } from "lucide-react";
 import { api, isDemoMode, type Alert } from "@/lib/api";
 import PageHeader from "@/components/PageHeader";
 import PersonalAlerts from "./PersonalAlerts";
@@ -61,9 +63,9 @@ export default function AlertsList() {
               Unable to refresh delivery history.
             </p>
           )}
-          {!failed && !alerts && <p role="status">Loading delivery history…</p>}
+          {!failed && !alerts && <Loading label="Loading delivery history…" variant="inline" />}
           {!failed && alerts?.length === 0 && (
-            <p className="card-well text-sm">No alerts queued yet.</p>
+            <EmptyState icon={Send} title="No deliveries yet">Shared issue alerts will appear here when they are queued.</EmptyState>
           )}
           {alerts?.map((alert) => (
             <article

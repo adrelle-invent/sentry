@@ -1,3 +1,4 @@
+import Loading from "@/components/Loading";
 import RouteFallback from "@/components/RouteFallback";
 import ConsoleGate from "@/components/ConsoleGate";
 import { lazy, Suspense, useEffect } from "react";
@@ -9,7 +10,6 @@ import {
 } from "react-router-dom";
 import { routes } from "./manifest";
 import Layout from "@/components/Layout";
-import { RefreshCw } from "lucide-react";
 
 // Lazy-load page modules
 const Dashboard = lazy(() => import("@/pages/dashboard/Index"));
@@ -23,12 +23,7 @@ const Welcome = lazy(() => import("@/pages/welcome/Index"));
 const Login = lazy(() => import("@/pages/auth/Login"));
 const VerifyEmail = lazy(() => import("@/pages/auth/VerifyEmail"));
 
-const LoadingFallback = () => (
-  <div role="status" className="flex h-64 w-full items-center justify-center">
-    <span className="sr-only">Loading page…</span>
-    <RefreshCw className="h-8 w-8 animate-spin text-primary" />
-  </div>
-);
+const LoadingFallback = () => <Loading label="Loading page…" variant="page" />;
 
 function RouteRoot() {
   const { pathname } = useLocation();
@@ -53,7 +48,9 @@ const router = createBrowserRouter(
         {
           path: routes.welcome.path,
           element: (
-            <Suspense fallback={<LoadingFallback />}>
+            <Suspense
+              fallback={<Loading label="Loading page…" variant="session" />}
+            >
               <Welcome />
             </Suspense>
           ),
@@ -61,7 +58,9 @@ const router = createBrowserRouter(
         {
           path: routes.login.path,
           element: (
-            <Suspense fallback={<LoadingFallback />}>
+            <Suspense
+              fallback={<Loading label="Loading page…" variant="session" />}
+            >
               <Login />
             </Suspense>
           ),
@@ -69,7 +68,9 @@ const router = createBrowserRouter(
         {
           path: routes.verifyEmail.path,
           element: (
-            <Suspense fallback={<LoadingFallback />}>
+            <Suspense
+              fallback={<Loading label="Loading page…" variant="session" />}
+            >
               <VerifyEmail />
             </Suspense>
           ),

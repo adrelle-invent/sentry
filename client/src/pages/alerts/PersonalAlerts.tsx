@@ -1,3 +1,6 @@
+import EmptyState from "@/components/EmptyState";
+import { Bell } from "lucide-react";
+import Loading from "@/components/Loading";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type Inbox, type NotificationKind, type Preferences } from "@/lib/api";
@@ -99,8 +102,8 @@ export default function PersonalAlerts() {
         </header>
         <div className="card-content divide-y divide-border">
           {failed && <p role="alert">Could not refresh alerts. Retrying in 30 seconds.</p>}
-          {!inbox && !failed && <p role="status">Loading alerts…</p>}
-          {inbox?.items.length === 0 && <p>No personal alerts yet.</p>}
+          {!inbox && !failed && <Loading label="Loading alerts…" variant="inline" />}
+          {inbox?.items.length === 0 && <EmptyState icon={Bell} title="No personal alerts yet">Choose which incident and regression updates to receive in your preferences.</EmptyState>}
           {inbox?.items.map((item) => (
             <article key={item.id} className="py-3 space-y-1 text-sm">
               <div className="flex flex-wrap items-center gap-2">
@@ -117,6 +120,7 @@ export default function PersonalAlerts() {
           ))}
         </div>
       </section>
+      {!inbox && !failed && <Loading label="Loading preferences…" />}
       {inbox && (
         <section className="card self-start">
           <header className="card-header">

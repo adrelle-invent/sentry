@@ -1,3 +1,4 @@
+import Loading from "@/components/Loading";
 import RelatedFixes from "./RelatedFixes";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -172,7 +173,7 @@ export default function IssueActivity({ issue, onChanged }: {
         </form>
       )}
       {error && <p role="alert" className="form-error">{error}</p>}
-      {!history && !error && <p role="status">Loading activity…</p>}
+      {!history && !error && <Loading label="Loading activity…" variant="inline" />}
       {history && <Timeline history={history} />}
       {history?.has_more && (
         <button className="button button-outline button-sm" disabled={busy} onClick={() => submit("older")}>

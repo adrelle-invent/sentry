@@ -1,3 +1,4 @@
+import Loading from "@/components/Loading";
 import PageHeader from "@/components/PageHeader";
 import AnnualHistory from "./AnnualHistory";
 import { useEffect, useState } from "react";
@@ -352,7 +353,7 @@ export default function ReportsList() {
     };
   }, [key, period, service]);
   return (
-    <div className="mx-auto max-w-7xl space-y-5">
+    <div className="space-y-5">
       <PageHeader title="Reliability reports" description={<> Request success, latency and error budgets by service.{" "}
             {isDemoMode && "Demo data."} </>}>
         <div className="flex gap-2">
@@ -411,9 +412,7 @@ export default function ReportsList() {
       </div>
       {!isDemoMode && <AnnualHistory service={service} revision={revision} />}
       {loading ? (
-        <p className="card-well text-sm" role="status">
-          Loading report…
-        </p>
+        <Loading label="Loading report…" variant="overview" />
       ) : report ? (
         <Summary report={report} />
       ) : (

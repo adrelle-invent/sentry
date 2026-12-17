@@ -1,3 +1,5 @@
+import EmptyState from "@/components/EmptyState";
+import Loading from "@/components/Loading";
 import PageHeader from "@/components/PageHeader";
 import { Dialog } from "radix-ui";
 import { canManage, useSession } from "@/lib/session";
@@ -193,13 +195,7 @@ export default function LogsExplorer() {
       <section className="card">
         <div className="card-content p-0 overflow-y-auto max-h-[70vh]">
           {loading ? (
-            <div
-              role="status"
-              className="flex justify-center items-center gap-2 py-20"
-            >
-              Loading events…
-              <RefreshCw className="h-8 w-8 animate-spin" />
-            </div>
+            <div className="px-5"><Loading label="Loading events…" variant="inline" /></div>
           ) : failed ? (
             <p role="alert" className="p-6">
               Couldn’t load events. Refresh to try again.
@@ -264,10 +260,7 @@ export default function LogsExplorer() {
               </table>
             </div>
           ) : (
-            <div className="text-center py-20 text-muted-foreground text-sm flex flex-col items-center gap-2">
-              <Info className="h-10 w-10 text-muted-foreground/50" />
-              <span>No matching events on this page.</span>
-            </div>
+            <EmptyState icon={Info} title="No matching events">{searchQuery ? "Search only checks this page. Try a different term or change pages." : "Check your service and severity filters or send an application event."}</EmptyState>
           )}
         </div>
         {!loading && !failed && (

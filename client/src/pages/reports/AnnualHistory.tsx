@@ -1,3 +1,4 @@
+import Loading from "@/components/Loading";
 import { useEffect, useState } from "react";
 import { api, type AnnualReport } from "@/lib/api";
 
@@ -62,7 +63,7 @@ function YearResult({ year, service }: { year: number; service: string }) {
     return () => { active = false; };
   }, [year, service]);
   if (failed) return <p role="alert">Unable to load annual history. Refresh to retry.</p>;
-  if (!data) return <p role="status">Loading year…</p>;
+  if (!data) return <Loading label="Loading year…" variant="inline" />;
   return <AnnualSummary data={data} />;
 }
 

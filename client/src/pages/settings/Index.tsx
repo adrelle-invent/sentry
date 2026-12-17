@@ -1,3 +1,4 @@
+import Loading from "@/components/Loading";
 import PageHeader from "@/components/PageHeader";
 import { useSession } from "@/lib/session";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
@@ -457,10 +458,11 @@ export default function WorkspaceSettings() {
     }
   }
 
+  if (!workspace && !error) return <Loading variant="page" label="Loading workspace…" />;
   if (!workspace)
     return (
-      <p role="status" className="card-well">
-        {error || "Loading workspace…"}
+      <p role="alert" className="card-well">
+        {error}
         {error && (
           <button className="button button-outline ml-3" onClick={() => window.location.reload()}>Retry</button>
         )}
@@ -483,7 +485,7 @@ export default function WorkspaceSettings() {
   }
   const title = action ? `${verb} ${labels[action.kind]}` : "";
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
+    <div className="space-y-5">
       <PageHeader title="Workspace settings" description={<> Manage telemetry sources, API access and workspace membership. </>} />
       <Section
         icon={Server}

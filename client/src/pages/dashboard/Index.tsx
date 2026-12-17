@@ -1,3 +1,4 @@
+import Loading from "@/components/Loading";
 import ServiceObjectives from "./ServiceObjectives";
 import { useEffect, useState } from "react";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
@@ -157,7 +158,7 @@ export default function Dashboard() {
           {snapshot && "Showing the last successful update."} Refresh to retry.
         </p>
       )}
-      {!snapshot && busy && <p role="status">Loading dashboard…</p>}
+      {!snapshot && busy && <Loading label="Loading dashboard…" variant="overview" />}
       {snapshot && <Overview {...snapshot} />}
     </div>
   );

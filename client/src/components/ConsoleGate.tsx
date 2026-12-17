@@ -1,3 +1,4 @@
+import Loading from "@/components/Loading";
 import { useEffect, useState, type ReactNode } from "react";
 import { Navigate, useLocation, matchPath } from "react-router-dom";
 import { api, isDemoMode, type SessionUser } from "@/lib/api";
@@ -41,7 +42,7 @@ export default function ConsoleGate({ children }: { children: ReactNode }) {
       Could not check your session. <button className="button button-outline" onClick={() => window.location.reload()}>Retry</button>
     </div>
   );
-  if (!user) return <p role="status" className="p-6">Checking session…</p>;
+  if (!user) return <Loading variant="session" label="Checking session…" />;
   if (matchPath(routes.settings.path, location.pathname) && !canManage(user)) {
     return <Navigate to={routes.dashboard.path} replace />;
   }
