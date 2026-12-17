@@ -251,3 +251,24 @@ async def test_trend_paths_share_report(dashboard, monkeypatch):
         response = await client.get(f"http://test{path}")
         assert response.status_code == 200
         assert response.json() == points
+
+
+async def test_deleted_event_disappears_on_next_read(dashboard):
+    client, db, result = dashboard
+    now = datetime.now(UTC)
+    event = dict(
+        id=uuid4(),
+        workspace_id=uuid4(),
+        service_id=uuid4(),
+        level="info",
+        message="Completed",
+        created_at=now,
+        occurred_at=now,
+    )
+    db.scalar.side_effect = [event, None]
+    result.scalar_one_or_none.return_value = event
+    path = f"events/{event['id']}"
+    assert (await client.get(path)).status_code == 200
+    assert (await client.delete(path)).status_code == 200
+    db.delete.assert_awaited_once_with(event)
+    assert (await client.get(path)).status_code == 404

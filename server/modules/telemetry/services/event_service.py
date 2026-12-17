@@ -8,9 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.cache import CacheDep
 from core.database import SessionDep
-from core.exceptions import AppError
+from core.exceptions import AppError, NotFoundError
 from modules.telemetry.dashboard import dashboard_workspace_id
-from modules.telemetry.exceptions import EventNotFoundError
 from modules.telemetry.models.event import Event
 from modules.telemetry.schemas.event import (
     EventBatchCreate,
@@ -85,7 +84,7 @@ class EventService:
             )
         )
         if event is None:
-            raise EventNotFoundError(f"Event with id {event_id} not found")
+            raise NotFoundError(f"Event with id {event_id} not found")
         return event
 
     @staticmethod
