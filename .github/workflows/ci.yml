@@ -16,18 +16,25 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: pnpm/setup@v1
+      - uses: actions/setup-node@v6
         with:
-          version: 11
-          runtime: node@24
-          cache: true
-          cache-dependency-path: client/pnpm-lock.yaml
+          node-version: 24
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: client/package.json
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
 
       - name: Run frontend tests
         run: pnpm test --run
 
       - name: Build frontend
         run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:browser
+
   backend:
     runs-on: ubuntu-latest
     defaults:
@@ -47,7 +54,8 @@ jobs:
             server/uv.lock
       - name: Install dependencies
         run: |
-          uv sync --locked
+          uv sync --locked --extra archive
+          uv run --no-sync ruff check
 
       - name: Run backend tests
         env:
@@ -56,10 +64,12 @@ jobs:
           DB_USERNAME: test_user
           DB_PASSWORD: test_password
         run: |
-          uv run pytest
+          uv run --no-sync pytest
 
       - name: Replay worker and account workflows in isolated services
         working-directory: .
         run: |
+          cp server/.env.example server/.env
+          docker compose --env-file server/.env -f infra/docker-compose.yml --profile history config -q
           docker build --build-arg WITH_ARCHIVE=true -t infra-api server
           TEST_HISTORY=1 bash infra/test-workers.sh

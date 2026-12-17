@@ -2,7 +2,7 @@
 name: Deploy static content to Pages
 
 on:
-  # Runs on pushes targeting the default branch
+  # Publish only from the dedicated Pages branch or manual dispatch
   push:
     branches: ["vite-deploy"]
 
@@ -31,14 +31,23 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: client/package-lock.json
 
-      - run: npm ci
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: client/package.json
+
+      - run: pnpm install --frozen-lockfile
         working-directory: client
 
-      - run: npm run build -- --base=/${{ github.event.repository.name }}/
+      - name: Build for Pages
         working-directory: client
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          BASE_PATH: /${{ github.event.repository.name }}/
+        run: |
+          [[ "$VITE_API_BASE_URL" == https://* ]] || { echo "Configure VITE_API_BASE_URL with the HTTPS API URL"; exit 1; }
+          pnpm build --base="$BASE_PATH"
+          cp dist/index.html dist/404.html
 
       - uses: actions/configure-pages@v5
 
@@ -54,4 +63,5 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/deploy-pages@v5
+      - id: deployment
+        uses: actions/deploy-pages@v5
