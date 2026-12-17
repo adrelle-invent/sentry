@@ -32,7 +32,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Runtime environment variables
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 ENV PATH="/app/.venv/bin:$PATH"
 
 # Copy only the pre-built virtual environment from the builder stage
@@ -41,5 +41,6 @@ COPY --from=builder /app/.venv /app/.venv
 # Copy the application code
 COPY . .
 
-# Run the app
-CMD ["uvicorn", "main:app", "--reload", "--host", "0.0.0.0", "--port", "3001"]
+RUN useradd --create-home --uid 10001 appuser
+USER appuser
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "3001"]

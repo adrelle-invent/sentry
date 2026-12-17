@@ -38,50 +38,19 @@ repo/
 
 The root `Makefile` orchestrates your local development workflow across Docker Compose, migrations, dependencies, and servers.
 
-### 1. Prerequisites
-
-- Docker & Docker Compose
-- Python 3.12+ & `uv`
-- Node.js 24+ & `pnpm`
-- Make
-
-### 2. Start Infrastructure
-
-Spin up PostgreSQL and Redis backing services:
+Install Docker with Compose v2 and Make. On a fresh checkout run
 
 ```bash
-make infra-up
-
+cp -n server/.env.example server/.env
+cp -n client/.env.example client/.env
+# Set APP_KEY to a unique URL-safe secret of at least 32 characters.
+make up
+make ps
 ```
 
-### 3. Setup and Run Backend
+Open http://localhost:3000. For a new local database, wait for pgsql to become healthy, confirm `DB_HOST=pgsql`, then run `make migrate` and `make migrate-seed` to create the schema and owner. Workers can log missing tables until migrations finish.
 
-```bash
-cd server
-cp .env.example .env
-# Edit .env with your local database credentials
-uv sync --locked
-alembic upgrade head
-
-```
-
-Run the FastAPI development server:
-
-```bash
-make server-dev
-
-```
-
-### 4. Setup and Run Frontend
-
-In a separate terminal:
-
-```bash
-cd client
-pnpm install
-make client-dev
-
-```
+PostgreSQL runs even when you use Supabase. Keep your existing `DB_*` settings for Supabase. Startup never migrates or seeds either database. **Migration and seed commands target the configured application database.** See the [development guide](docs/DEVELOPMENT.md) before switching targets.
 
 ---
 

@@ -1,84 +1,57 @@
-networks:
-  app:
+x-limits: &limits
+  resources:
+    limits: { cpus: "0.25", memory: 256m }
 
-volumes:
-  # pgsql-data:
-  redis-data:
+x-server: &server
+  build: ../server
+  restart: unless-stopped
+  env_file: ../server/.env
+  depends_on:
+    redis:
+      condition: service_healthy
+  volumes:
+    - ../server:/app:ro
+    - /app/.venv
+    - /dev/null:/app/.env:ro
+  deploy: *limits
 
 services:
   client:
-    build:
-      context: ../client
-      dockerfile: Dockerfile
-    # Vite reads /app/.env from the bind mount so edits take effect on reload.
-    ports:
-      - 3000:3000
+    build: ../client
+    ports: ["127.0.0.1:3000:3000"]
     volumes:
       - ../client:/app
       - /app/node_modules
-    networks:
-      - app
     deploy:
       resources:
-        limits:
-          cpus: "0.50"
-          memory: 512m
-        reservations:
-          memory: 256m
+        limits: { cpus: "0.50", memory: 512m }
 
   api:
-    build:
-      context: ../server
-      dockerfile: Dockerfile
-    env_file:
-      - ../server/.env
-    ports:
-      - 3001:3001
-    volumes:
-      - ../server:/app
-      - /app/.venv
-    networks:
-      - app
-    depends_on:
-      # - pgsql
-      - redis
+    <<: *server
+    command: uvicorn main:app --reload --host 0.0.0.0 --port 3001
+    ports: ["127.0.0.1:3001:3001"]
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3001/healthz"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3001/readyz"]
       interval: 10s
       timeout: 5s
-      retries: 5
-      start_period: 5s
-    deploy:
-      resources:
-        limits:
-          cpus: "0.25"
-          memory: 256m
-        reservations:
-          memory: 128m
+      retries: 3
+      start_period: 10s
+
   events_consumer:
-    restart: unless-stopped
-    build:
-      context: ../server
-      dockerfile: Dockerfile
+    <<: *server
     command: python -m modules.telemetry.worker
-    env_file:
-      - ../server/.env
-    environment:
-      CONSUMER_NAME: worker-1
-    volumes:
-      - ../server:/app
-      - /app/.venv
-    networks:
-      - app
-    depends_on:
-      - redis
-    deploy:
-      resources:
-        limits:
-          cpus: "0.25"
-          memory: 256m
-        reservations:
-          memory: 128m
+
+  issue_auditor:
+    <<: *server
+    command: python -m modules.telemetry.issue_auditor
+
+  incident_worker:
+    <<: *server
+    command: python -m modules.telemetry.incident_worker
+
+  outbox_worker:
+    <<: *server
+    command: python -m modules.telemetry.outbox_worker
 
   history_worker:
     profiles: [history]
@@ -88,131 +61,42 @@ services:
       args:
         WITH_ARCHIVE: "true"
     command: python -m modules.telemetry.history_worker
-    env_file:
-      - ../server/.env
-    networks:
-      - app
+    env_file: ../server/.env
 
-  incident_worker:
-    extends:
-      service: issue_auditor
-    command: python -m modules.telemetry.incident_worker
-
-  issue_auditor:
+  pgsql:
+    image: pgvector/pgvector:pg18-trixie
     restart: unless-stopped
-    build:
-      context: ../server
-      dockerfile: Dockerfile
-    command: python -m modules.telemetry.issue_auditor
-    env_file:
-      - ../server/.env
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports: ["127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"]
     volumes:
-      - ../server:/app
-      - /app/.venv
-    networks:
-      - app
-    depends_on:
-      - redis
+      - pgsql-data:/var/lib/postgresql
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/01-vector.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
     deploy:
       resources:
-        limits:
-          cpus: "0.25"
-          memory: 256m
-        reservations:
-          memory: 128m
-
-  outbox_worker:
-    restart: unless-stopped
-    build:
-      context: ../server
-      dockerfile: Dockerfile
-    command: python -m modules.telemetry.outbox_worker
-    env_file:
-      - ../server/.env
-    volumes:
-      - ../server:/app
-      - /app/.venv
-    networks:
-      - app
-    depends_on:
-      - redis
-    deploy:
-      resources:
-        limits:
-          cpus: "0.25"
-          memory: 256m
-        reservations:
-          memory: 128m
-
-  # pgsql:
-  #   image: postgres:18-trixie
-  #   ports:
-  #     - ${DB_PORT:-5432}:5432
-  #   environment:
-  #     POSTGRES_DB: ${DB_DATABASE:-postgres}
-  #     POSTGRES_USER: ${DB_USERNAME:-postgres}
-  #     POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
-  #   volumes:
-  #     - pgsql-data:/var/lib/postgresql
-  #   networks:
-  #     - app
-  #   restart: unless-stopped
-  #   healthcheck:
-  #     test: ["CMD", "pg_isready", "-U", "${DB_USERNAME:-postgres}"]
-  #     interval: 10s
-  #     timeout: 5s
-  #     retries: 5
-  #   deploy:
-  #     resources:
-  #       limits:
-  #         cpus: "0.25"
-  #         memory: 256m
-  #       reservations:
-  #         memory: 128m
+        limits: { cpus: "0.50", memory: 512m }
 
   redis:
     image: redis:8.6.0-alpine3.23
     command: ["redis-server", "--maxmemory", "160mb", "--maxmemory-policy", "noeviction"]
-    ports:
-      - "${REDIS_PORT:-6379}:6379"
-    environment:
-      - REDIS_HOST=${REDIS_HOST:-redis}
-      - REDIS_PORT=${REDIS_PORT:-6379}
+    ports: ["127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"]
     volumes:
       - redis-data:/data
-    networks:
-      - app
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
+      interval: 5s
+      timeout: 3s
       retries: 5
-    deploy:
-      resources:
-        limits:
-          cpus: "0.25"
-          memory: 256m
-        reservations:
-          memory: 128m
+    deploy: *limits
 
-  # nginx:
-  #   build:
-  #     context: ./nginx
-  #     dockerfile: Dockerfile
-  #   ports:
-  #     - "80:80"
-  #     - "443:443"
-  #   depends_on:
-  #     - client
-  #     - api
-  #   networks:
-  #     - app
-  #   restart: unless-stopped
-  #   deploy:
-  #     resources:
-  #       limits:
-  #         cpus: "0.25"
-  #         memory: 128m
-  #       reservations:
-  #         memory: 64m
+volumes:
+  pgsql-data:
+  redis-data:

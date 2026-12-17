@@ -1,14 +1,16 @@
 SHELL := /bin/bash
+COMPOSE := docker compose -f infra/docker-compose.yml --env-file ./server/.env
 
-.PHONY: help up down logs ps migrate migration-create server-dev client-dev test-server test-client export-openapi generate-types types
+.PHONY: migrate-seed migrate-rollback help up down logs ps migrate migration-create server-dev client-dev test-server test-client export-openapi generate-types types
 
 help:
 	@echo "AD. Sentry Makefile Commands:"
 	@echo "-----------------------------------"
-	@echo "  make infra-up        - Start infrastructure services (DB, Redis) via Docker Compose"
-	@echo "  make infra-down      - Stop infrastructure services"
-	@echo "  make infra-logs      - Tail infrastructure container logs"
+	@echo "  make up              - Start the development stack"
+	@echo "  make down            - Stop infrastructure services"
+	@echo "  make logs            - Tail infrastructure container logs"
 	@echo "  make migrate         - Run pending database migrations (Alembic)"
+	@echo "  make migrate-seed    - Create the initial workspace and owner"
 	@echo "  make migration-create msg='description' - Generate a new Alembic migration"
 	@echo "  make server-dev      - Run FastAPI backend development server"
 	@echo "  make client-dev      - Run Vite React frontend development server"
@@ -19,30 +21,30 @@ help:
 	@echo "  make types           - Export OpenAPI spec and generate TypeScript definitions"
 
 up:
-	docker compose -f infra/docker-compose.yml --env-file ./server/.env up -d 
+	$(COMPOSE) up -d --build --renew-anon-volumes
 
 down:
-	docker compose -f infra/docker-compose.yml down
+	$(COMPOSE) down
 
 logs:
-	docker compose -f infra/docker-compose.yml logs -f
+	$(COMPOSE) logs -f
 
 ps:
-	docker compose -f infra/docker-compose.yml ps
+	$(COMPOSE) ps
 
 migrate:
-	cd server && .venv/bin/alembic upgrade head
+	$(COMPOSE) run --rm --no-deps api alembic upgrade head
 
 migration-create:
 	cd server && .venv/bin/alembic revision --autogenerate -m "$(msg)"
 
 migrate-rollback:
-	cd server && .venv/bin/alembic downgrade -1
+	$(COMPOSE) run --rm --no-deps api alembic downgrade -1
 migrate-seed:
-	cd server && .venv/bin/python -m scripts.seed
+	$(COMPOSE) run --rm --no-deps api python -m scripts.seed
 
 server-dev:
-	cd server && .venv/bin/fastapi dev
+	cd server && .venv/bin/fastapi dev --port 3001
 
 client-dev:
 	cd client && pnpm dev
