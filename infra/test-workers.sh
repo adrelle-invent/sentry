@@ -75,3 +75,4 @@ sql "DELETE FROM events WHERE idempotency_key LIKE 'split-%'"
 echo 'PASS: populated rollback, upgrade, and legacy deletion'
 run_api python -m scripts.validate_lifecycle
 run_api python -m scripts.validate_incidents
+run_api python -m scripts.validate_notifications
