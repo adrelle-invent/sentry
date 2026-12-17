@@ -45,4 +45,5 @@ async def get_tx_db(
 
 # Type Aliases
 SessionDep = Annotated[AsyncSession, Depends(get_db)]
-TxSessionDep = Annotated[AsyncSession, Depends(get_tx_db)]
+# Commit before sending responses, including long-lived dashboard streams.
+TxSessionDep = Annotated[AsyncSession, Depends(get_tx_db, scope="function")]

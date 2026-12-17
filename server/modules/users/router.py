@@ -3,7 +3,14 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    SecretStr,
+    StringConstraints,
+)
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from starlette.concurrency import run_in_threadpool
@@ -18,6 +25,9 @@ from modules.users.auth import log_verification, require_admin
 from modules.users.enums import UserRole
 from modules.users.models import User
 
+Name = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+]
 Admin = Annotated[User, Depends(require_admin)]
 users_router = APIRouter(prefix="/users")
 
@@ -25,9 +35,9 @@ users_router = APIRouter(prefix="/users")
 class UserCreate(BaseModel):
     workspace_id: UUID
     email: EmailStr
-    password: str = Field(..., min_length=12, max_length=128)
-    first_name: str = Field(..., min_length=1, max_length=100)
-    last_name: str = Field(..., min_length=1, max_length=100)
+    password: SecretStr = Field(..., min_length=12, max_length=128)
+    first_name: Name
+    last_name: Name
     avatar_url: str = Field(default="", max_length=512)
     role: UserRole = UserRole.member
     is_active: bool = True
@@ -35,10 +45,10 @@ class UserCreate(BaseModel):
 
 class UserUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    password: str | None = Field(None, min_length=12, max_length=128)
+    password: SecretStr | None = Field(None, min_length=12, max_length=128)
     email: EmailStr | None = None
-    first_name: str | None = Field(default=None, min_length=1, max_length=100)
-    last_name: str | None = Field(default=None, min_length=1, max_length=100)
+    first_name: Name | None = None
+    last_name: Name | None = None
     role: UserRole | None = None
     is_active: bool | None = None
 
@@ -86,7 +96,9 @@ async def create_user(db: TxSessionDep, body: UserCreate, actor: Admin):
     user = User(
         workspace_id=body.workspace_id,
         email=body.email,
-        password=await run_in_threadpool(get_password_hash, body.password),
+        password=await run_in_threadpool(
+            get_password_hash, body.password.get_secret_value()
+        ),
         first_name=body.first_name,
         last_name=body.last_name,
         avatar_url=body.avatar_url,
@@ -131,7 +143,9 @@ async def update_user(
         if value is None:
             raise HTTPException(422, f"{field} cannot be null")
         if field == "password":
-            value = await run_in_threadpool(get_password_hash, value)
+            value = await run_in_threadpool(
+                get_password_hash, value.get_secret_value()
+            )
         if field in (
             "password",
             "email",

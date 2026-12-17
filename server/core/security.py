@@ -35,7 +35,10 @@ ALGORITHM = "HS256"
 
 
 def create_access_token(
-    subject: str | Any, expires_delta: timedelta | None = None, *, version: int = 0
+    subject: str | Any,
+    expires_delta: timedelta | None = None,
+    *,
+    version: int = 0,
 ) -> str:
     """Encodes a signed JWT access token containing the subject and expiration."""
     if expires_delta:
@@ -45,7 +48,12 @@ def create_access_token(
             minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
         )
 
-    to_encode = {"exp": expire, "sub": str(subject), "type": "access", "version": version}
+    to_encode = {
+        "exp": expire,
+        "sub": str(subject),
+        "type": "access",
+        "version": version,
+    }
     return jwt.encode(
         to_encode,
         settings.APP_KEY.get_secret_value(),
