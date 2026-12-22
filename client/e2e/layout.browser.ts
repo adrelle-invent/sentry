@@ -9,7 +9,7 @@ const routes = [
   ["/verify-email#token=test", "Verify email", false],
   ["/dashboard", "Dashboard", true],
   ["/reports", "Reliability reports", true],
-  ["/events", "Event explorer", true],
+  ["/events", "Events", true],
   ["/incidents", "Incidents", true],
   ["/alerts", "Alerts", true],
   ["/issues", "Issues", true],

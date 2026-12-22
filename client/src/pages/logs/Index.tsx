@@ -120,7 +120,7 @@ export default function LogsExplorer() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Event explorer"
+        title="Events"
         description="Inspect application events and trace IDs across services."
       >
         <button

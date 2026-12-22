@@ -47,7 +47,7 @@ const navigation = [
   {
     group: "Investigate",
     to: routes.events.path,
-    label: "Event explorer",
+    label: "Events",
     Icon: ScrollText,
   },
   { group: "Workspace", to: routes.alerts.path, label: "Alerts", Icon: Bell },

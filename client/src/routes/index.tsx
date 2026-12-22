@@ -29,7 +29,7 @@ const LoadingFallback = () => <Loading label="Loading page…" variant="page" />
 
 const pageTitles: Record<string, string> = {
   [routes.login.path]: "Sign in",
-  [routes.events.path]: "Event explorer",
+  [routes.events.path]: "Events",
   [routes.reports.path]: "Reliability reports",
 };
 
