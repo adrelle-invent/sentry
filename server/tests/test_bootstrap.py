@@ -9,6 +9,7 @@ from core.config import settings
 from modules.tenancy.models import Workspace
 from modules.users.models import User, UserRole
 from scripts.seed import _seed_workspace
+from scripts.seed_demo import seed_demo
 
 
 @pytest.fixture
@@ -52,3 +53,26 @@ async def test_bootstrap_requires_valid_owner(db, monkeypatch):
     with pytest.raises(ValidationError):
         await _seed_workspace(db)
     db.add.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("environment", "host"),
+    [("production", "pgsql"), ("local", "db.example.org")],
+)
+async def test_demo_rejects_unsafe_target_before_bootstrap(
+    db, monkeypatch, environment, host
+):
+    monkeypatch.setattr(settings, "APP_ENV", environment)
+    monkeypatch.setattr(settings, "DB_HOST", host)
+    with pytest.raises(RuntimeError, match="local"):
+        await seed_demo(db)
+    db.scalar.assert_not_awaited()
+
+
+async def test_demo_leaves_existing_services_untouched(db, monkeypatch):
+    monkeypatch.setattr(settings, "APP_ENV", "local")
+    monkeypatch.setattr(settings, "DB_HOST", "pgsql")
+    db.scalar.side_effect = [Workspace(id=uuid4()), uuid4(), uuid4()]
+    assert await seed_demo(db) is False
+    db.add.assert_not_called()
+    db.execute.assert_not_awaited()

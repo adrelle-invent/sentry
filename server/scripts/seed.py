@@ -30,7 +30,7 @@ def required(key: str, prompt: str) -> str:
     return value.strip()
 
 
-async def _seed_workspace(db: AsyncSession) -> None:
+async def _seed_workspace(db: AsyncSession) -> Workspace:
     slug = settings.DASHBOARD_WORKSPACE_SLUG
     workspace = await db.scalar(
         select(Workspace).where(Workspace.slug == slug).with_for_update()
@@ -48,7 +48,7 @@ async def _seed_workspace(db: AsyncSession) -> None:
         .limit(1)
     ):
         logger.info("workspace_already_has_owner", slug=slug)
-        return
+        return workspace
 
     owner = UserCreate.model_validate(
         {
@@ -71,6 +71,7 @@ async def _seed_workspace(db: AsyncSession) -> None:
     )
     await db.flush()
     logger.info("workspace_owner_created", slug=slug)
+    return workspace
 
 
 async def run_seed() -> None:
