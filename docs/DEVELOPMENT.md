@@ -24,7 +24,7 @@ Both commands keep an existing owner and password. For a new owner, enter the wo
 
 Both commands read `server/.env`. Check `DB_HOST`, `DB_DATABASE` and `DASHBOARD_WORKSPACE_SLUG` before seeding. The demo requires `APP_ENV=local` and supports a development Supabase database or local PostgreSQL. **It writes 54,624 synthetic events to the configured database and affects workspace-wide reports.** Use a separate development workspace to isolate these metrics.
 
-Demo services use a `Demo ·` name prefix. A second run skips the existing snapshot. A partial snapshot stops the transaction so you can inspect it before changing any data.
+Demo services use a `Demo ·` name prefix. Checkout and Inventory include predefined analysis for the Issues page. No AI provider is called. Rerunning the seeder fills missing analysis fields on those two issues when their stable service IDs and fingerprints match. It preserves existing values and skips telemetry generation. A partial snapshot stops the transaction so you can inspect it before changing any data.
 
 The snapshot contains 30 days of sampled HTTP completions across Checkout, Inventory, Search and Identity. Checkout has elevated failures, Search is slow and Inventory has a recorded fix. The seeder inserts events directly into PostgreSQL, runs the incident rules and creates published inbox entries. It skips Redis and external delivery. It does not generate ongoing traffic. Recent windows will become quiet as the sample ages.
 

@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import settings
+from modules.telemetry.models.issue import Issue
 from modules.tenancy.models import Workspace
 from modules.users.models import User, UserRole
 from scripts.seed import _seed_workspace
@@ -65,9 +66,13 @@ async def test_demo_rejects_production_before_bootstrap(db, monkeypatch):
 async def test_remote_demo_rerun_skips_only_demo_services(db, monkeypatch):
     monkeypatch.setattr(settings, "APP_ENV", "local")
     monkeypatch.setattr(settings, "DB_HOST", "db.example.org")
-    db.scalar.side_effect = [Workspace(id=uuid4()), uuid4()]
+    issue = Issue(root_cause="Operator diagnosis")
+    db.scalar.side_effect = [Workspace(id=uuid4()), uuid4(), issue, None]
     db.scalars.return_value = [uuid4() for _ in range(4)]
     assert await seed_demo(db) is False
+    assert issue.root_cause == "Operator diagnosis"
+    assert issue.category == "FH"
+    assert issue.scenario and issue.business_impact and issue.recommendations
     db.add.assert_not_called()
     db.execute.assert_not_awaited()
 

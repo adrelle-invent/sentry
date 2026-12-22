@@ -18,6 +18,7 @@ from modules.telemetry.models.issue import Issue
 from modules.telemetry.models.metrics import service_metrics
 from modules.telemetry.models.outbox import OutboxEvent, OutboxStatus
 from modules.telemetry.models.service import Service
+from modules.telemetry.services.analysis import Analysis
 from modules.telemetry.services.incidents import transition
 from modules.telemetry.services.issue_service import (
     apply_occurrences,
@@ -43,6 +44,29 @@ SERVICES = (
     ("Search", "/search", 60, 1, None),
     ("Identity", "/sessions", 0, 0, None),
 )
+
+DEMO_ANALYSIS = {
+    "/checkout": Analysis(
+        category="FH",
+        scenario="Demo analysis · Checkout times out while waiting for payment authorization.",
+        root_cause="The gateway may be responding after the checkout deadline. A timeout leaves the payment outcome uncertain.",
+        business_impact="Customers may abandon checkout or retry a payment that already succeeded.",
+        recommendations=[
+            "Compare gateway response times with the checkout timeout using the sample trace.",
+            "Check the payment status before retrying and reuse the original idempotency key.",
+        ],
+    ),
+    "/inventory/reserve": Analysis(
+        category="CON",
+        scenario="Demo analysis · Concurrent orders for the same item compete for a stock reservation.",
+        root_cause="Reservation transactions held row locks during a network call.",
+        business_impact="Customers could lose their reservation even when stock was available.",
+        recommendations=[
+            "Keep network calls outside the transaction that updates stock.",
+            "Replay concurrent reservations for one item and check lock wait times and remaining stock.",
+        ],
+    ),
+}
 
 # Sparse historical samples plus 30 completions per minute for the latest six hours.
 # Insert events only. PostgreSQL's normal triggers maintain the SLO counters.
@@ -98,14 +122,12 @@ async def seed_issue(db, service, owner, route, failure, resolved):
         last_seen_at=events[-1].occurred_at,
         created_at=events[0].occurred_at,
         occurrence_count=0,
+        **DEMO_ANALYSIS[route].model_dump(),
     )
     db.add(issue)
     apply_occurrences(issue, events, [])
     await db.flush()
     if resolved:
-        issue.root_cause = (
-            "Reservation transactions held row locks during a network call."
-        )
         record(
             db,
             issue,
@@ -189,6 +211,27 @@ async def seed_demo(db: AsyncSession) -> bool:
             raise RuntimeError(
                 "Partial demo snapshot found. No services were changed."
             )
+        for name, route, _, _, failure in SERVICES:
+            if not failure:
+                continue
+            issue = await db.scalar(
+                select(Issue)
+                .where(
+                    Issue.workspace_id == workspace.id,
+                    Issue.service_id == ids[name],
+                    Issue.issue_number == 1,
+                    Issue.title == failure,
+                    Issue.fingerprint
+                    == compute_fingerprint(
+                        ids[name], "error", failure, route, "POST"
+                    ),
+                )
+                .with_for_update()
+            )
+            if issue:
+                for field, value in DEMO_ANALYSIS[route].model_dump().items():
+                    if getattr(issue, field) is None:
+                        setattr(issue, field, value)
         logger.info("demo_already_seeded", slug=workspace.slug)
         return False
     owner = await db.scalar(
