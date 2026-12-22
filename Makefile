@@ -1,5 +1,5 @@
 SHELL := /bin/bash
-COMPOSE := docker compose -f infra/docker-compose.yml --env-file ./server/.env
+COMPOSE := docker compose -f infra/docker-compose.yml --env-file "$(abspath server/.env)"
 
 .PHONY: seed seed-demo migrate-seed migrate-rollback help up down logs ps migrate migration-create server-dev client-dev test-server test-client export-openapi generate-types types
 
@@ -13,7 +13,7 @@ help:
 	@echo "  make migrate-rollback - Revert the last migration on the configured database"
 	@echo "  make migrate         - Run pending database migrations (Alembic)"
 	@echo "  make seed            - Create workspace and owner (alias: migrate-seed)"
-	@echo "  make seed-demo       - Populate an empty local workspace with example telemetry"
+	@echo "  make seed-demo       - Add demo services to the configured development workspace"
 	@echo "  make migration-create msg='description' - Generate a new Alembic migration"
 	@echo "  make server-dev      - Run FastAPI backend development server"
 	@echo "  make client-dev      - Run Vite React frontend development server"

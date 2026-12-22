@@ -1,11 +1,11 @@
-"""Create a one-time local dashboard snapshot without sending notifications."""
+"""Create a one-time development dashboard snapshot without sending notifications."""
 
 import asyncio
 from collections import Counter
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import uuid4, uuid5
 
-from sqlalchemy import select, text
+from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import models  # noqa: F401
@@ -164,20 +164,32 @@ async def seed_incidents(db, service, owner, end, objective):
 
 
 async def seed_demo(db: AsyncSession) -> bool:
-    if settings.APP_ENV != "local" or settings.DB_HOST not in {
-        "pgsql",
-        "localhost",
-        "127.0.0.1",
-        "::1",
-    }:
-        raise RuntimeError(
-            "Demo seeding requires APP_ENV=local and a local PostgreSQL host."
-        )
+    if settings.APP_ENV != "local":
+        raise RuntimeError("Demo seeding requires APP_ENV=local.")
     workspace = await _seed_workspace(db)
-    if await db.scalar(
-        select(Service.id).where(Service.workspace_id == workspace.id).limit(1)
-    ):
-        logger.info("demo_skipped_workspace_has_services", slug=workspace.slug)
+    # Stable IDs survive renames. Slugs also recognize snapshots from the original seeder.
+    slugs = {
+        name: f"demo-{name.lower()}-{workspace.id.hex[:12]}"
+        for name, *_ in SERVICES
+    }
+    ids = {name: uuid5(workspace.id, slug) for name, slug in slugs.items()}
+    existing = set(
+        await db.scalars(
+            select(Service.id).where(
+                Service.workspace_id == workspace.id,
+                or_(
+                    Service.id.in_(list(ids.values())),
+                    Service.slug.in_(list(slugs.values())),
+                ),
+            )
+        )
+    )
+    if existing:
+        if len(existing) != len(SERVICES):
+            raise RuntimeError(
+                "Partial demo snapshot found. No services were changed."
+            )
+        logger.info("demo_already_seeded", slug=workspace.slug)
         return False
     owner = await db.scalar(
         select(User)
@@ -190,8 +202,9 @@ async def seed_demo(db: AsyncSession) -> bool:
     for name, route, first, last, failure in SERVICES:
         service = Service(
             workspace_id=workspace.id,
-            name=name,
-            slug=f"demo-{name.lower()}-{workspace.id.hex[:12]}",
+            id=ids[name],
+            name=f"Demo · {name}",
+            slug=slugs[name],
             environment=ServiceEnvironment.production,
             status=ServiceStatus.active,
         )

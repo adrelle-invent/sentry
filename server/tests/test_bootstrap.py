@@ -55,24 +55,28 @@ async def test_bootstrap_requires_valid_owner(db, monkeypatch):
     db.add.assert_not_called()
 
 
-@pytest.mark.parametrize(
-    ("environment", "host"),
-    [("production", "pgsql"), ("local", "db.example.org")],
-)
-async def test_demo_rejects_unsafe_target_before_bootstrap(
-    db, monkeypatch, environment, host
-):
-    monkeypatch.setattr(settings, "APP_ENV", environment)
-    monkeypatch.setattr(settings, "DB_HOST", host)
+async def test_demo_rejects_production_before_bootstrap(db, monkeypatch):
+    monkeypatch.setattr(settings, "APP_ENV", "production")
     with pytest.raises(RuntimeError, match="local"):
         await seed_demo(db)
     db.scalar.assert_not_awaited()
 
 
-async def test_demo_leaves_existing_services_untouched(db, monkeypatch):
+async def test_remote_demo_rerun_skips_only_demo_services(db, monkeypatch):
     monkeypatch.setattr(settings, "APP_ENV", "local")
-    monkeypatch.setattr(settings, "DB_HOST", "pgsql")
-    db.scalar.side_effect = [Workspace(id=uuid4()), uuid4(), uuid4()]
+    monkeypatch.setattr(settings, "DB_HOST", "db.example.org")
+    db.scalar.side_effect = [Workspace(id=uuid4()), uuid4()]
+    db.scalars.return_value = [uuid4() for _ in range(4)]
     assert await seed_demo(db) is False
+    db.add.assert_not_called()
+    db.execute.assert_not_awaited()
+
+
+async def test_partial_demo_does_not_overwrite_services(db, monkeypatch):
+    monkeypatch.setattr(settings, "APP_ENV", "local")
+    db.scalar.side_effect = [Workspace(id=uuid4()), uuid4()]
+    db.scalars.return_value = [uuid4()]
+    with pytest.raises(RuntimeError, match="Partial demo"):
+        await seed_demo(db)
     db.add.assert_not_called()
     db.execute.assert_not_awaited()
