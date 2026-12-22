@@ -250,8 +250,8 @@ async def test_trend_paths_share_report(dashboard, monkeypatch):
         assert response.json() == points
 
 
-async def test_deleted_event_disappears_on_next_read(dashboard):
-    client, db, result = dashboard
+async def test_event_is_read_only_even_for_owner(dashboard):
+    client, db, _ = dashboard
     now = datetime.now(UTC)
     event = dict(
         id=uuid4(),
@@ -262,10 +262,9 @@ async def test_deleted_event_disappears_on_next_read(dashboard):
         created_at=now,
         occurred_at=now,
     )
-    db.scalar.side_effect = [event, None]
-    result.scalar_one_or_none.return_value = event
+    db.scalar.return_value = event
     path = f"events/{event['id']}"
     assert (await client.get(path)).status_code == 200
-    assert (await client.delete(path)).status_code == 200
-    db.delete.assert_awaited_once_with(event)
-    assert (await client.get(path)).status_code == 404
+    for method in ("DELETE", "PUT", "PATCH"):
+        assert (await client.request(method, path)).status_code == 405
+    db.delete.assert_not_awaited()

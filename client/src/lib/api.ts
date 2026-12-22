@@ -301,12 +301,6 @@ export const api = {
     };
   },
 
-  deleteLog: (id: string): Promise<{ status: string }> => {
-    return fetchApi<{ status: string }>(`/events/${id}`, {
-      method: "DELETE",
-    });
-  },
-
   getReliability: async (): Promise<Reliability | undefined> =>
     fetchApi<Reliability>("/events/reliability"),
 

@@ -13,7 +13,6 @@ from core.rate_limiter import limiter
 from modules.telemetry.audit import AuditFilters, audit_item, issue_query
 from modules.telemetry.dashboard import dashboard_workspace_id
 from modules.telemetry.enums import ServiceEnvironment
-from modules.telemetry.models.event import Event
 from modules.telemetry.models.issue import Issue
 from modules.telemetry.models.metrics import metric_totals, service_metrics
 from modules.telemetry.models.outbox import OutboxEvent
@@ -232,23 +231,6 @@ async def show(
     event_id: UUID,
 ):
     return await event_service.get_event(db=db, event_id=event_id)
-
-
-@router.delete("/{event_id}", dependencies=[Depends(require_admin)])
-async def destroy(db: TxSessionDep, event_id: UUID):
-    res = await db.execute(
-        select(Event).where(
-            Event.id == event_id, Event.workspace_id == dashboard_workspace_id()
-        )
-    )
-    ev = res.scalar_one_or_none()
-    if ev is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Event not found",
-        )
-    await db.delete(ev)
-    return {"status": "deleted"}
 
 
 @ingest_router.post("", status_code=status.HTTP_202_ACCEPTED)

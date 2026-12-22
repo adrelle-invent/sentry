@@ -2,14 +2,12 @@ import EmptyState from "@/components/EmptyState";
 import Loading from "@/components/Loading";
 import PageHeader from "@/components/PageHeader";
 import { Dialog } from "radix-ui";
-import { canManage, useSession } from "@/lib/session";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import type { Log } from "@/lib/api";
-import { Info, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { Info, RefreshCw, Search, X } from "lucide-react";
 
 export default function LogsExplorer() {
-  const user = useSession();
   const [logs, setLogs] = useState<Log[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedLog, setSelectedLog] = useState<Log | null>(null);
@@ -20,17 +18,11 @@ export default function LogsExplorer() {
   const [next, setNext] = useState<string | null>(null);
   const previous = () => setCursors((items) => items.slice(0, -1));
   const [failed, setFailed] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const request = useRef(0);
   const opener = useRef<HTMLElement | null>(null);
 
   function close() {
-    if (deleting) return;
     setSelectedLog(null);
-    setConfirming(false);
-    setDeleteError(false);
   }
 
   // Trace logs (logs with same trace_id)
@@ -86,26 +78,6 @@ export default function LogsExplorer() {
       request.current += 1;
     };
   }, [loadLogs]);
-
-  const handleDelete = async (id: string) => {
-    if (!confirming) {
-      setConfirming(true);
-      return;
-    }
-    setDeleting(true);
-    try {
-      await api.deleteLog(id);
-      setSelectedLog(null);
-      setConfirming(false);
-      setDeleteError(false);
-      if (logs.length === 1 && page > 1) previous();
-      else await loadLogs();
-    } catch {
-      setDeleteError(true);
-    } finally {
-      setDeleting(false);
-    }
-  };
 
   // Filter logs locally based on search query
   const filteredLogs = logs.filter((log) => {
@@ -322,7 +294,6 @@ export default function LogsExplorer() {
                   </div>
                   <button
                     onClick={close}
-                    disabled={deleting}
                     aria-label="Close event details"
                     className="button button-ghost button-icon"
                     type="button"
@@ -476,42 +447,14 @@ export default function LogsExplorer() {
                   )}
                 </div>
 
-                {confirming && (
-                  <p role="status" className="my-3 text-sm">
-                    Delete this event permanently? This cannot be undone.
-                  </p>
-                )}
-                {deleteError && (
-                  <p role="alert">
-                    Couldn’t delete this event. Please try again.
-                  </p>
-                )}
                 <div className="dialog-footer">
                   <button
                     onClick={close}
-                    disabled={deleting}
                     className="button button-outline cursor-pointer"
                     type="button"
                   >
                     Close
                   </button>
-                  {canManage(user) && (
-                    <button
-                      disabled={deleting}
-                      onClick={() => handleDelete(selectedLog.id)}
-                      className="button button-danger"
-                      type="button"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                      <span>
-                        {deleting
-                          ? "Deleting…"
-                          : confirming
-                            ? "Confirm deletion"
-                            : "Delete event"}
-                      </span>
-                    </button>
-                  )}
                 </div>
               </Dialog.Content>
             </Dialog.Overlay>

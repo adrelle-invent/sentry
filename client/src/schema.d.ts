@@ -326,8 +326,7 @@ export interface paths {
         get: operations["show_api_v1_events__event_id__get"];
         put?: never;
         post?: never;
-        /** Destroy */
-        delete: operations["destroy_api_v1_events__event_id__delete"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1728,37 +1727,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    destroy_api_v1_events__event_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                event_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
