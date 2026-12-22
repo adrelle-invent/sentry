@@ -29,7 +29,7 @@ make migrate
 make seed
 ```
 
-For a populated local dashboard, use `make seed-demo` in place of `make seed`. Both set up the owner. The [demo seed](docs/DEVELOPMENT.md#seed-a-workspace) adds synthetic traffic only when the workspace has no services.
+For a populated development dashboard, use `make seed-demo` in place of `make seed`. Both set up the owner. The [demo seed](docs/DEVELOPMENT.md#seed-a-workspace) adds four labeled services to the configured workspace, including on Supabase. The sample traffic affects workspace reports.
 
 1. Enter the initial workspace and owner details at the prompts.
 2. Open [the console](http://localhost:3000/login) and sign in. Run `make logs` and find your `email_verification` link in the API output. Open it and confirm your email. Keep the log private.

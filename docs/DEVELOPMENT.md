@@ -18,11 +18,13 @@ After `make migrate`, choose one command from the repository root.
 | Command | Result |
 | --- | --- |
 | `make seed` | Creates the configured workspace and first owner without sample telemetry. The existing `make migrate-seed` alias still works. |
-| `make seed-demo` | Runs the same bootstrap, then adds a local dashboard snapshot if the workspace has no services. |
+| `make seed-demo` | Runs the same bootstrap, then adds a dashboard snapshot alongside existing services. |
 
 Both commands keep an existing owner and password. For a new owner, enter the workspace name, email, first name, last name and password when prompted. For unattended setup, provide `SEED_WORKSPACE_NAME`, `SEED_USER_EMAIL`, `SEED_USER_FIRST`, `SEED_USER_LAST` and `SEED_USER_PASSWORD` to the seed process. New accounts follow [normal verification](../README.md#quickstart).
 
-The demo requires `APP_ENV=local` and a local database host (`pgsql` in Compose). It refuses a remote Supabase host. Use a separate local configuration if you normally connect to Supabase. To create another snapshot without deleting data, choose a fresh `DASHBOARD_WORKSPACE_SLUG`, restart the stack with `make up`, and run `make seed-demo`. Use a different owner email for the new workspace.
+Both commands read `server/.env`. Check `DB_HOST`, `DB_DATABASE` and `DASHBOARD_WORKSPACE_SLUG` before seeding. The demo requires `APP_ENV=local` and supports a development Supabase database or local PostgreSQL. **It writes 54,624 synthetic events to the configured database and affects workspace-wide reports.** Use a separate development workspace to isolate these metrics.
+
+Demo services use a `Demo ·` name prefix. A second run skips the existing snapshot. A partial snapshot stops the transaction so you can inspect it before changing any data.
 
 The snapshot contains 30 days of sampled HTTP completions across Checkout, Inventory, Search and Identity. Checkout has elevated failures, Search is slow and Inventory has a recorded fix. The seeder inserts events directly into PostgreSQL, runs the incident rules and creates published inbox entries. It skips Redis and external delivery. It does not generate ongoing traffic. Recent windows will become quiet as the sample ages.
 
