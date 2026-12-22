@@ -228,6 +228,8 @@ function toLog(event: EventRecord, services: LogService[]): Log {
 }
 
 export interface Incident {
+  related_issues: { id: string; title: string; requests: number }[];
+  service_id: string;
   id: string;
   service: string;
   environment: string;
@@ -322,6 +324,7 @@ export const api = {
     }),
 
   getAuditIssues: (filters?: {
+    service_id?: string;
     status?: IssueStatus;
     id?: string;
     severity?: string;
@@ -330,6 +333,7 @@ export const api = {
   }): Promise<AuditIssue[]> => {
     const params = new URLSearchParams();
     if (filters) {
+      if (filters.service_id) params.set("service_id", filters.service_id);
       if (filters.status) params.append("status", filters.status);
       if (filters.id) params.append("id", filters.id);
       if (filters.severity) params.append("severity", filters.severity);
@@ -373,7 +377,7 @@ export const api = {
     });
   },
 
-  listServices: (workspaceId: string) =>
+  listServices: (workspaceId?: string) =>
     fetchApi<Service[]>("/services", { params: { workspace_id: workspaceId } }),
   createService: (
     body: Omit<Service, "id" | "created_at" | "slug" | "status"> & {

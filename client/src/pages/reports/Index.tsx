@@ -1,3 +1,5 @@
+import ServiceFilter from "@/components/ServiceFilter";
+import { useSearchParams } from "react-router-dom";
 import MetricGrid from "@/components/MetricGrid";
 import { compliance } from "@/lib/compliance";
 import Loading from "@/components/Loading";
@@ -316,8 +318,8 @@ function Summary({ report }: { report: Report }) {
 
 export default function ReportsList() {
   const [period, setPeriod] = useState<ReportPeriod>("30d");
-  const [service, setService] = useState("");
-  const [options, setOptions] = useState<Report["services"]>([]);
+  const [params] = useSearchParams();
+  const service = params.get("service_id") ?? "";
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{
     key: string;
@@ -333,7 +335,6 @@ export default function ReportsList() {
       .getReports(period, service)
       .then((data) => {
         if (!active) return;
-        if (!service) setOptions(data.services);
         setResult({ key, report: data });
       })
       .catch((error) => {
@@ -388,20 +389,8 @@ export default function ReportsList() {
             </button>
           ))}
         </div>
-        <div className="max-w-full">
-          <select
-            aria-label="Service"
-            className="form-select"
-            value={service}
-            onChange={(e) => setService(e.target.value)}
-          >
-            <option value="">All services</option>
-            {options.map((s) => (
-              <option key={s.service_id} value={s.service_id}>
-                {s.name} · {s.environment}
-              </option>
-            ))}
-          </select>
+        <div className="min-w-0 w-full sm:w-64">
+          <ServiceFilter />
         </div>
         {report && (
           <span className="text-xs text-neutral-foreground sm:ml-auto">

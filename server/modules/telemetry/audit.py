@@ -21,6 +21,7 @@ SEVERITIES = {"critical": "CRI", "medium": "MED", "low": "LOW"}
 
 class AuditFilters(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    service_id: UUID | None = None
     status: Literal["open", "resolved"] | None = None
     id: str | None = None
     severity: str | None = None
@@ -36,6 +37,8 @@ class ExportRequest(BaseModel):
 
 def issue_query(filters: AuditFilters):
     stmt = select(Issue).where(Issue.workspace_id == dashboard_workspace_id())
+    if filters.service_id:
+        stmt = stmt.where(Issue.service_id == filters.service_id)
     if filters.status:
         stmt = stmt.where(Issue.status == filters.status)
     if filters.id:

@@ -1,17 +1,71 @@
+from datetime import timedelta
 from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 
 from core.database import SessionDep
 from modules.telemetry.dashboard import dashboard_workspace_id
 from modules.telemetry.enums import ServiceStatus
+from modules.telemetry.models.event import Event
 from modules.telemetry.models.incident import Incident
+from modules.telemetry.models.issue import Issue
 from modules.telemetry.models.service import Service
 from modules.telemetry.services.incidents import HEALTHY_CHECKS
 
 incidents_router = APIRouter()
+
+
+async def opening_issues(db, incident_ids):
+    """Rank issues attached to bad requests in each opening five-minute window."""
+    if not incident_ids:
+        return {}
+    # Guard casts because ordinary logs may contain arbitrary attribute values.
+    http = Event.event_type == "http.request.completed"
+    code = case((http, Event.attributes["http_status_code"].as_integer()))
+    duration = case((http, Event.attributes["duration_ms"].as_float()))
+    failed = code >= 500
+    slow = ((code < 400) | failed) & (duration > 500)
+    count = func.count()
+    ranked = (
+        select(
+            Incident.id.label("incident_id"),
+            Issue.id.label("issue_id"),
+            Issue.title,
+            count.label("requests"),
+            func.row_number()
+            .over(partition_by=Incident.id, order_by=(count.desc(), Issue.id))
+            .label("rank"),
+        )
+        .select_from(Incident)
+        .join(Event, Event.service_id == Incident.service_id)
+        .join(Issue, Issue.id == Event.issue_id)
+        .where(
+            Incident.workspace_id == dashboard_workspace_id(),
+            Incident.id.in_(incident_ids),
+            Event.workspace_id == Incident.workspace_id,
+            Issue.workspace_id == Incident.workspace_id,
+            Issue.service_id == Incident.service_id,
+            Event.issue_id.is_not(None),
+            http,
+            Event.occurred_at >= Incident.opened_at - timedelta(minutes=5),
+            Event.occurred_at < Incident.opened_at,
+            ((Incident.objective == "success") & failed)
+            | ((Incident.objective == "latency") & slow),
+        )
+        .group_by(Incident.id, Issue.id, Issue.title)
+        .subquery()
+    )
+    rows = await db.execute(
+        select(ranked).where(ranked.c.rank <= 3).order_by(ranked.c.rank)
+    )
+    matches = {}
+    for row in rows:
+        matches.setdefault(row.incident_id, []).append(
+            {"id": row.issue_id, "title": row.title, "requests": row.requests}
+        )
+    return matches
 
 
 @incidents_router.get("/incidents")
@@ -47,6 +101,7 @@ async def list_incidents(
     rows = (
         await db.execute(query.order_by(Incident.id).offset(offset).limit(51))
     ).all()
+    related = await opening_issues(db, [i.id for i, _, _ in rows[:50]])
     return {
         "has_more": len(rows) > 50,
         "recovery_checks": HEALTHY_CHECKS,
@@ -63,6 +118,7 @@ async def list_incidents(
                 "resolved_at": i.resolved_at,
                 "healthy_checks": i.healthy_checks,
                 "timeline": i.timeline,
+                "related_issues": related.get(i.id, []),
             }
             for i, name, env in rows[:50]
         ],

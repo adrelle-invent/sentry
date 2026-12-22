@@ -951,6 +951,23 @@
         ],
         "parameters": [
           {
+            "name": "service_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Service Id"
+            }
+          },
+          {
             "name": "id",
             "in": "query",
             "required": false,
@@ -2216,6 +2233,18 @@
       },
       "AuditFilters": {
         "properties": {
+          "service_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Id"
+          },
           "status": {
             "anyOf": [
               {

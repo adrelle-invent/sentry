@@ -112,6 +112,8 @@ Reports include the current partial minute. The evaluator runs ten seconds after
 - **Recover.** Five consecutive healthy checks resolve the incident. Missing traffic, skipped minutes, inactivity and renewed breaches interrupt the streak. After initialization the worker replays at most five completed minutes per tick.
 - **Pause.** Deactivation blocks new submissions and pauses open incidents. Reactivation resumes evaluation. A pause does not count toward recovery.
 
+The incident service name opens its reports. Each incident lists up to three related issues ranked by matching requests in the five minutes before opening. Success incidents count HTTP 5xx responses. Latency incidents count eligible requests over 500 ms. Links require a retained request event assigned to an issue on that service. Matches can appear after grouping and disappear after archival. They show which requests contributed to the breach without establishing a root cause.
+
 Query `GET /api/v1/incidents?status=active` with optional `service_id`. Use `paused` or `resolved` for other states. Advance `offset` by 50 while `has_more` is true.
 
 ## Issues and recurrence

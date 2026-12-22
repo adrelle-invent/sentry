@@ -690,6 +690,8 @@ export interface components {
         };
         /** AuditFilters */
         AuditFilters: {
+            /** Service Id */
+            service_id?: string | null;
             /** Status */
             status?: ("open" | "resolved") | null;
             /** Id */
@@ -1743,6 +1745,7 @@ export interface operations {
     list_issues_api_v1_issues_get: {
         parameters: {
             query?: {
+                service_id?: string | null;
                 id?: string | null;
                 severity?: string | null;
                 category?: string | null;

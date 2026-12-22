@@ -278,6 +278,7 @@ class IssueSearchRequest(BaseModel):
 @issues_router.get("")
 async def list_issues(
     db: SessionDep,
+    service_id: UUID | None = None,
     id: str | None = None,
     severity: str | None = None,
     category: str | None = None,
@@ -286,6 +287,7 @@ async def list_issues(
     limit: int = Query(default=20, ge=1, le=100),
 ):
     filters = AuditFilters(
+        service_id=service_id,
         status=status,
         id=id,
         severity=severity,

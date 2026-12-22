@@ -73,6 +73,8 @@ const issue = {
 };
 const incident = {
   id: "inc",
+  related_issues: [],
+  service_id: "s",
   service: "Checkout API",
   severity: "critical",
   objective: "success",

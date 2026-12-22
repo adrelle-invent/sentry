@@ -1,4 +1,5 @@
 import MetricGrid from "@/components/MetricGrid";
+import ServiceFilter from "@/components/ServiceFilter";
 import EmptyState from "@/components/EmptyState";
 import Loading from "@/components/Loading";
 import { useSearchParams } from "react-router-dom";
@@ -35,7 +36,8 @@ import {
 export default function IssuesList() {
   const details = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const service = params.get("service_id") || undefined;
   const [exportError, setExportError] = useState(false);
   const [metric, setMetric] = useState<Reliability>();
   const [issues, setIssues] = useState<AuditIssue[]>([]);
@@ -51,7 +53,13 @@ export default function IssuesList() {
   const [loadError, setLoadError] = useState("");
 
   // Filters State
-  const [searchId, setSearchId] = useState(params.get("id") ?? "");
+  const searchId = params.get("id") ?? "";
+  function setSearchId(value: string) {
+    const next = new URLSearchParams(params);
+    if (value) next.set("id", value);
+    else next.delete("id");
+    setParams(next, { replace: true });
+  }
   const [severityFilter, setSeverityFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [endpointFilter, setEndpointFilter] = useState("");
@@ -61,6 +69,7 @@ export default function IssuesList() {
     const request = ++latestRequest.current;
     try {
       const filters = {
+        service_id: service,
         status: statusFilter || undefined,
         id: searchId || undefined,
         severity: severityFilter || undefined,
@@ -95,7 +104,7 @@ export default function IssuesList() {
         setRefreshing(false);
       }
     }
-  }, [searchId, severityFilter, categoryFilter, endpointFilter, statusFilter]);
+  }, [service, searchId, severityFilter, categoryFilter, endpointFilter, statusFilter]);
 
   useEffect(() => {
     latestRequest.current += 1;
@@ -132,8 +141,8 @@ export default function IssuesList() {
   }
 
   const resetFilters = () => {
+    setParams({});
     setStatusFilter("");
-    setSearchId("");
     setSeverityFilter("");
     setCategoryFilter("");
     setEndpointFilter("");
@@ -152,6 +161,7 @@ export default function IssuesList() {
         payload.issue_ids = [selectedIssue.id];
       } else {
         payload.filters = {
+          service_id: service,
           status: statusFilter || undefined,
           id: searchId || undefined,
           severity: severityFilter || undefined,
@@ -252,7 +262,7 @@ export default function IssuesList() {
         <MetricGrid
           cards={[
             {
-              label: "Error-free logs",
+              label: "Workspace error-free logs",
               value:
                 metric?.percent == null
                   ? "No data"
@@ -309,9 +319,9 @@ export default function IssuesList() {
             ))}
           </div>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
           {/* Search ID */}
-          <div className="relative">
+          <div className="relative sm:col-span-2 xl:col-span-1">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
             <input
               type="text"
@@ -322,6 +332,8 @@ export default function IssuesList() {
               className="form-input pl-9"
             />
           </div>
+
+          <ServiceFilter />
 
           {/* Severity */}
           <select
@@ -374,7 +386,8 @@ export default function IssuesList() {
           </div>
         </div>
 
-        {(statusFilter ||
+        {(service ||
+          statusFilter ||
           searchId ||
           severityFilter ||
           categoryFilter ||
@@ -414,7 +427,8 @@ export default function IssuesList() {
         !loadError && (
           <div className="card">
             <EmptyState icon={AlertTriangle} title="No matching issues">
-              {statusFilter ||
+              {service ||
+              statusFilter ||
               searchId ||
               severityFilter ||
               categoryFilter ||

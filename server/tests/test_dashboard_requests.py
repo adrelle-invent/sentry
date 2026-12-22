@@ -41,6 +41,7 @@ async def test_audit_list_and_pdf(dashboard):
     )
     result.scalars.return_value.all.return_value = [issue]
     filters = {
+        "service_id": str(uuid4()),
         "severity": "CRI",
         "endpoint": "/orders",
         "category": "DI",
@@ -56,6 +57,7 @@ async def test_audit_list_and_pdf(dashboard):
     listing = db.execute.call_args.args[0]
     for field in [
         "workspace_id",
+        "service_id",
         "severity",
         "endpoint",
         "category",
