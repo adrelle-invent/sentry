@@ -26,12 +26,14 @@ For a new local database, confirm `DB_HOST=pgsql` and wait for the pgsql contain
 
 ```sh
 make migrate
-make migrate-seed
+make seed
 ```
+
+For a populated local dashboard, use `make seed-demo` in place of `make seed`. Both set up the owner. The [demo seed](docs/DEVELOPMENT.md#seed-a-workspace) adds synthetic traffic only when the workspace has no services.
 
 1. Enter the initial workspace and owner details at the prompts.
 2. Open [the console](http://localhost:3000/login) and sign in. Run `make logs` and find your `email_verification` link in the API output. Open it and confirm your email. Keep the log private.
-3. In Settings, add a service and create an access key assigned to it. Send a [request completion](docs/TELEMETRY-PIPELINE.md#structured-request-events) to start collecting SLO data.
+3. For your own telemetry, go to Settings, add a service and create an access key assigned to it. Send a [request completion](docs/TELEMETRY-PIPELINE.md#structured-request-events) to start collecting SLO data.
 
 Check [API readiness](http://localhost:3001/readyz) or browse [interactive API docs](http://localhost:3001/docs). Use `make down` to stop the stack and keep its named volumes.
 

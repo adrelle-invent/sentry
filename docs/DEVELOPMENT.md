@@ -11,6 +11,21 @@ Every `make up` starts PostgreSQL 18 with pgvector, Redis, Vite, FastAPI and the
 - Change `POSTGRES_HOST_PORT` or `REDIS_HOST_PORT` for host port conflicts. Containers still use 5432 and 6379.
 - Drain queued events before switching database targets. Both targets use the same Redis volume. Local PostgreSQL does not replicate Supabase data.
 
+## Seed a workspace
+
+After `make migrate`, choose one command from the repository root.
+
+| Command | Result |
+| --- | --- |
+| `make seed` | Creates the configured workspace and first owner without sample telemetry. The existing `make migrate-seed` alias still works. |
+| `make seed-demo` | Runs the same bootstrap, then adds a local dashboard snapshot if the workspace has no services. |
+
+Both commands keep an existing owner and password. For a new owner, enter the workspace name, email, first name, last name and password when prompted. For unattended setup, provide `SEED_WORKSPACE_NAME`, `SEED_USER_EMAIL`, `SEED_USER_FIRST`, `SEED_USER_LAST` and `SEED_USER_PASSWORD` to the seed process. New accounts follow [normal verification](../README.md#quickstart).
+
+The demo requires `APP_ENV=local` and a local database host (`pgsql` in Compose). It refuses a remote Supabase host. Use a separate local configuration if you normally connect to Supabase. To create another snapshot without deleting data, choose a fresh `DASHBOARD_WORKSPACE_SLUG`, restart the stack with `make up`, and run `make seed-demo`. Use a different owner email for the new workspace.
+
+The snapshot contains 30 days of sampled HTTP completions across Checkout, Inventory, Search and Identity. Checkout has elevated failures, Search is slow and Inventory has a recorded fix. The seeder inserts events directly into PostgreSQL, runs the incident rules and creates published inbox entries. It skips Redis and external delivery. It does not generate ongoing traffic. Recent windows will become quiet as the sample ages.
+
 ## Host development
 
 Use Python 3.12, uv, Node 24 and the pnpm version in [package.json](../client/package.json). From the repository root, install host dependencies.
