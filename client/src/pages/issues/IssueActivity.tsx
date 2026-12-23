@@ -1,6 +1,6 @@
+import { History } from "lucide-react";
 import Loading from "@/components/Loading";
-import RelatedFixes from "./RelatedFixes";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type AuditIssue, type IssueHistory } from "@/lib/api";
 import { routes } from "@/routes/manifest";
@@ -22,9 +22,28 @@ export function StatusBadge({ issue }: { issue: Pick<AuditIssue, "status" | "is_
   );
 }
 
-export function Timeline({ history }: { history: IssueHistory }) {
+export function Timeline({ history, onEnd }: { history: IssueHistory; onEnd?: () => void }) {
+  const end = useRef<HTMLLIElement>(null);
+
+  useEffect(() => {
+    const target = end.current;
+    if (!target || !onEnd) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      onEnd();
+    }, { root: target.parentElement, rootMargin: "0px 0px 32px" });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [onEnd]);
+
+
   return (
-    <ol className="divide-y divide-border text-sm">
+    <ol
+      aria-label="Resolution timeline"
+      tabIndex={0}
+      className="max-h-[320px] overflow-y-auto divide-y divide-border pr-2 text-sm"
+    >
       {history.items.map((item) => (
         <li key={item.version} className="py-3 space-y-1">
           <div className="flex flex-wrap gap-2 items-center">
@@ -37,7 +56,9 @@ export function Timeline({ history }: { history: IssueHistory }) {
           {item.note && <p className="whitespace-pre-wrap break-words">{item.note}</p>}
         </li>
       ))}
-      {!history.has_more && (
+      {history.has_more ? (
+        <li ref={end} aria-hidden="true" className="h-px" />
+      ) : (
         <li className="py-2 flex flex-wrap gap-2 items-center">
           First occurrence
           <time className="text-xs text-neutral-foreground ml-auto" dateTime={history.first_seen_at}>
@@ -99,7 +120,10 @@ export default function IssueActivity({ issue, onChanged }: {
   const [history, setHistory] = useState<IssueHistory>();
   const [editing, setEditing] = useState(false);
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState("");
+  const busy = saving || loadingOlder;
   const [error, setError] = useState("");
   const signedIn = !!sessionStorage.getItem("access_token");
 
@@ -118,44 +142,53 @@ export default function IssueActivity({ issue, onChanged }: {
     <Link className="text-sm underline" to={routes.login.path}>Sign in to view resolution history</Link>
   );
 
-  async function submit(action: "resolve" | "reopen" | "older") {
+  async function loadOlder() {
+    if (!history || busy) return;
+    setOlderError("");
+    setLoadingOlder(true);
+    try {
+      const older = await api.getIssueHistory(issue.id, history.items.at(-1)?.version);
+      if (older.version !== history.version) throw new Error("Issue changed. Refresh to see the latest activity.");
+      setHistory({ ...history, items: [...history.items, ...older.items], has_more: older.has_more });
+    } catch (err) {
+      setOlderError(err instanceof Error ? err.message : "Could not load earlier activity.");
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
+
+  async function submit(action: "resolve" | "reopen") {
     if (!history || busy) return;
     setError("");
-    setBusy(true);
+    setSaving(true);
     try {
-      if (action === "older") {
-        const older = await api.getIssueHistory(issue.id, history.items.at(-1)?.version);
-        if (older.version !== history.version) throw new Error("Issue changed. Refresh to see the latest activity.");
-        setHistory({ ...history, items: [...history.items, ...older.items], has_more: older.has_more });
-      } else {
-        const next = await api.changeIssue(issue.id, action, history.version, action === "resolve" ? note.trim() : undefined);
-        setHistory(next);
-        setEditing(false);
-        setNote("");
-        onChanged(issue, next);
-      }
+      const next = await api.changeIssue(issue.id, action, history.version, action === "resolve" ? note.trim() : undefined);
+      setHistory(next);
+      setEditing(false);
+      setNote("");
+      onChanged(issue, next);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to update this issue.");
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   }
 
   return (
-    <section aria-label="Issue activity" className="card-well p-4 space-y-3">
+    <section aria-label="Issue activity" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-sm font-semibold">Resolution history</h4>
+        <h4 className="flex items-center gap-2 text-sm font-semibold">
+          <History size={16} className="text-neutral-foreground" aria-hidden="true" />
+          Resolution history
+        </h4>
         {history?.can_manage && !editing && (history.status === "open" ? (
           <button className="button button-default button-sm" onClick={() => setEditing(true)}>
             Resolve issue
           </button>
         ) : (
-          <details>
-            <summary className="text-sm cursor-pointer">Actions</summary>
-            <button className="button button-outline button-sm mt-2" disabled={busy} onClick={() => submit("reopen")}>
-              Reopen issue
-            </button>
-          </details>
+          <button className="button button-outline button-sm" disabled={busy} onClick={() => submit("reopen")}>
+            Reopen issue
+          </button>
         ))}
       </div>
       {editing && (
@@ -173,13 +206,18 @@ export default function IssueActivity({ issue, onChanged }: {
       )}
       {error && <p role="alert" className="form-error">{error}</p>}
       {!history && !error && <Loading label="Loading activity…" variant="inline" />}
-      {history && <Timeline history={history} />}
-      {history?.has_more && (
-        <button className="button button-outline button-sm" disabled={busy} onClick={() => submit("older")}>
-          Earlier activity
-        </button>
+      {history && (
+        <Timeline history={history} onEnd={busy || olderError ? undefined : loadOlder} />
       )}
-      {history && <RelatedFixes issueId={issue.id} />}
+      {loadingOlder && <Loading label="Loading earlier activity…" variant="inline" />}
+      {olderError && (
+        <div role="alert" className="flex items-center gap-2 text-sm">
+          {olderError}
+          <button className="button button-outline button-sm" disabled={busy} onClick={loadOlder}>
+            Retry
+          </button>
+        </div>
+      )}
     </section>
   );
 }

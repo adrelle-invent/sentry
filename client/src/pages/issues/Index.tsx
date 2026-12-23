@@ -7,6 +7,7 @@ import { useSearchParams } from "react-router-dom";
 import PageHeader from "@/components/PageHeader";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import RelatedFixes from "./RelatedFixes";
 import IssueAssessment from "./IssueAssessment";
 import IssueActivity, {
   StatusBadge,
@@ -22,6 +23,7 @@ import type {
 import {
   AlertTriangle,
   Clock,
+  ChevronDown,
   FileDown,
   CircleAlert,
   Info,
@@ -521,7 +523,7 @@ export default function IssuesList() {
               </button>
             )}
             {selectedIssue ? (
-              <div className="card bg-card border border-border p-6 flex flex-col gap-6">
+              <div className="card bg-card border border-border p-4 sm:p-6 flex flex-col gap-5">
                 {/* Header Title Block */}
                 <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 border-b border-border pb-4">
                   <div className="flex flex-col gap-2">
@@ -569,77 +571,66 @@ export default function IssuesList() {
                         }}
                       />
                     </div>
+                    <button
+                      onClick={() => handleExportPdf("single")}
+                      disabled={exporting}
+                      className="button button-outline button-sm mt-2 gap-2"
+                      type="button"
+                    >
+                      <FileDown className="h-4 w-4" />
+                      <span>Download PDF</span>
+                    </button>
                   </div>
                 </div>
 
-                {/* Endpoint Context Bar */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-muted/20 p-4 rounded-lg border border-border">
-                  <div className="flex flex-col gap-1">
-                    <span className="text-xs text-muted-foreground uppercase font-semibold">
-                      Affected endpoint
-                    </span>
-                    <span className="font-mono text-sm font-bold text-foreground">
-                      <span className="text-primary mr-1.5">
-                        {selectedIssue.method}
-                      </span>
-                      {selectedIssue.endpoint || "N/A"}
-                    </span>
+                <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="min-w-0">
+                    <p className="mb-1 text-neutral-foreground">Affected endpoint</p>
+                    <code className="text-sm">
+                      <span className="mr-1.5 font-semibold text-primary">{selectedIssue.method}</span>
+                      {selectedIssue.endpoint || "Unavailable"}
+                    </code>
                   </div>
-                  <div className="flex flex-col gap-1">
-                    <span className="text-xs text-muted-foreground uppercase font-semibold">
-                      Latest occurrence
-                    </span>
-                    <span className="text-xs font-semibold text-foreground flex items-center gap-1">
-                      <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+                  <div>
+                    <p className="mb-1 text-neutral-foreground">Latest occurrence</p>
+                    <time dateTime={selectedIssue.timestamp} className="flex items-center gap-1.5 tabular-nums">
+                      <Clock size={14} aria-hidden="true" />
                       {new Date(selectedIssue.timestamp).toLocaleString()}
-                    </span>
+                    </time>
                   </div>
                 </div>
+
+                <RelatedFixes key={`fixes-${selectedIssue.id}-${selectedIssue.version}`} issueId={selectedIssue.id} />
+                <IssueAssessment issue={selectedIssue} />
+                <details key={selectedIssue.id} className="group rounded-lg border">
+                  <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium">
+                    <Terminal size={16} className="text-neutral-foreground" aria-hidden="true" />
+                    Technical details
+                    <ChevronDown size={16} className="ml-auto group-open:rotate-180" aria-hidden="true" />
+                  </summary>
+                  <div className="space-y-3 border-t bg-muted/40 p-4 text-xs">
+                    <div>
+                      <p className="mb-1 font-medium">Trace IDs</p>
+                      {selectedIssue.evidence.request_ids.length > 0
+                        ? selectedIssue.evidence.request_ids.map(id => <code key={id} className="block break-all">{id}</code>)
+                        : "No trace ID was recorded."}
+                    </div>
+                    {Object.keys(selectedIssue.evidence.attributes ?? {}).length > 0 && (
+                      <div>
+                        <p className="mb-1 font-medium">Latest event attributes</p>
+                        <pre tabIndex={0} className="max-h-48 overflow-auto whitespace-pre-wrap break-all">
+                          {JSON.stringify(selectedIssue.evidence.attributes, null, 2)}
+                        </pre>
+                      </div>
+                    )}
+                  </div>
+                </details>
 
                 <IssueActivity
                   key={selectedIssue.id + ":" + selectedIssue.version}
                   issue={selectedIssue}
                   onChanged={onChanged}
                 />
-
-                <IssueAssessment issue={selectedIssue} />
-                <details className="border-t border-border pt-4">
-                  <summary className="cursor-pointer text-sm font-medium">
-                    <Terminal className="mx-1 inline size-4" aria-hidden="true" />
-                    Technical details
-                  </summary>
-                  <div className="mt-3 bg-muted p-4 rounded border border-border font-mono text-[11px] text-muted-foreground flex flex-col gap-2 max-h-[150px] overflow-y-auto">
-                    <pre className="whitespace-pre-wrap break-all">
-                      {JSON.stringify(
-                        selectedIssue.evidence.attributes ?? {},
-                        null,
-                        2,
-                      )}
-                    </pre>
-                    <div className="mt-1">
-                      <span className="font-semibold text-foreground block mb-0.5">
-                        Trace IDs (
-                        {selectedIssue.evidence.request_ids.length})
-                      </span>
-                      {selectedIssue.evidence.request_ids.length > 0
-                        ? selectedIssue.evidence.request_ids.join(", ")
-                        : "No trace ID was recorded."}
-                    </div>
-                  </div>
-                </details>
-
-                {/* Action Button Strip */}
-                <div className="flex justify-end gap-2 border-t border-border pt-4">
-                  <button
-                    onClick={() => handleExportPdf("single")}
-                    disabled={exporting}
-                    className="button button-outline flex items-center gap-2 cursor-pointer"
-                    type="button"
-                  >
-                    <FileDown className="h-4 w-4" />
-                    <span>Download Report (PDF)</span>
-                  </button>
-                </div>
               </div>
             ) : null}
           </div>

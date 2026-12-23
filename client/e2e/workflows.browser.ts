@@ -649,18 +649,72 @@ test.describe("reliability charts", () => {
 
 test.describe("selected issue assessment", () => {
   test.use({ signedIn: true });
-  test("groups the five sections and keeps technical evidence optional", async ({ page }) => {
+  test("loads 25 resolution entries five at a time in a bounded timeline", async ({ page }) => {
+    const first_seen_at = "2026-01-01T00:00:00Z";
+    const entries = Array.from({ length: 25 }, (_, i) => ({
+      version: 25 - i, action: i % 2 ? "reopen" : "resolve", created_at: first_seen_at,
+      actor: "Admin", note: i < 5 ? null : `Entry ${25 - i}`,
+    }));
+    await page.route("**/issues/*/activity*", route => {
+      const before = Number(new URL(route.request().url()).searchParams.get("before") ?? 26);
+      const remaining = entries.filter(entry => entry.version < before);
+      return route.fulfill({ json: {
+        first_seen_at, status: "resolved", version: 25, can_manage: true,
+        items: remaining.slice(0, 5), has_more: remaining.length > 5,
+      } });
+    });
     await page.goto("/issues");
-    const assessment = page.locator("section").filter({
-      has: page.getByRole("heading", { name: "AI-assisted assessment" }),
-    }).last();
+    const timeline = page.getByRole("list", { name: "Resolution timeline" });
+    const older = page.getByRole("button", { name: "Load earlier activity" });
+    // Five short entries fit without scrolling, so the second batch loads automatically.
+    for (let count = 10; count <= 25; count += 5) {
+      await expect(timeline.locator("p")).toHaveCount(count - 5);
+      await expect(timeline.locator("p").last()).toHaveText(`Entry ${26 - count}`);
+      if (count < 25) {
+        const position = await timeline.evaluate(el => {
+          el.scrollTop = el.scrollHeight;
+          return el.scrollTop;
+        });
+        await expect(timeline.locator("p")).toHaveCount(count);
+        expect(await timeline.evaluate(el => el.scrollTop)).toBe(position);
+      }
+    }
+    await expect(older).toHaveCount(0);
+    await expect(timeline.getByText("First occurrence")).toBeVisible();
+    await expect(timeline).toHaveCSS("overflow-y", "auto");
+    expect(await timeline.evaluate(el => el.clientHeight <= 320 && el.scrollHeight > el.clientHeight)).toBe(true);
+    await expect(page.getByRole("button", { name: "Reopen issue" })).toBeVisible();
+  });
+
+  test("groups the five sections and keeps technical evidence optional", async ({ page }) => {
+    let searches = 0;
+    await page.route("**/issues/*/related-fixes", route => {
+      searches++;
+      return route.fulfill({ json: { ready: true, items: [] } });
+    });
+    await page.goto("/issues");
+    const assessment = page.getByRole("region", { name: "Issue assessment" });
     await expect(assessment.locator("dt")).toHaveText([
       "Scenario", "Observed behavior", "Possible root cause", "Potential impact", "Recommendations",
     ]);
     await expect(assessment.getByRole("listitem")).toHaveCount(1);
+    const technical = page.getByText("Technical details", { exact: true });
+    const history = page.getByRole("heading", { name: "Resolution history" });
+    await expect(history).toBeVisible();
+    const top = (el: typeof history) => el.evaluate(node => node.getBoundingClientRect().top);
+    expect(await top(assessment)).toBeLessThan(await top(technical));
+    expect(await top(technical)).toBeLessThan(await top(history));
+    const fixes = page.getByRole("button", { name: "Find similar fixes" });
+    expect(await top(page.getByRole("button", { name: "Download PDF" }))).toBeLessThan(await top(fixes));
+    expect(await top(fixes)).toBeLessThan(await top(assessment));
+    await expect(page.getByText("Compare prior resolution notes from this service.")).toBeVisible();
+    expect(searches).toBe(0);
+    await fixes.click();
+    await expect(page.getByText("No similar issues with recorded fixes found.")).toBeVisible();
+    expect(searches).toBe(1);
     const trace = page.getByText("No trace ID was recorded.", { exact: false });
     await expect(trace).toBeHidden();
-    await page.getByText("Technical details", { exact: true }).click();
+    await technical.click();
     await expect(trace).toBeVisible();
   });
 });

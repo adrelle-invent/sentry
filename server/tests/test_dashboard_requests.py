@@ -53,11 +53,7 @@ async def test_audit_list_and_pdf(dashboard):
     assert item["severity"] == "CRI"
     assert item["evidence"] == {"attributes": {}, "request_ids": ["abc"]}
     assert item["recommendations"] == []
-    assert (
-        item["observed_behavior"]
-        == "The application reached its time limit 3 times."
-    )
-    assert not item["demo_assessment"]
+    assert item["observed_behavior"] == "3 occurrences."
     assert item["risk_score"] == 8.48
     listing = db.execute.call_args.args[0]
     for field in [
@@ -419,15 +415,25 @@ def test_checkout_assessment_separates_demo_copy_from_observations():
         id=uuid4(),
         title="Payment gateway timed out",
         occurrence_count=45,
+        evidence={"attributes": {"http_status_code": 503, "duration_ms": 853}},
         last_seen_at=datetime.now(UTC),
         **DEMO_ANALYSIS["/checkout"].model_dump(),
     )
     item = audit_item(issue)
-    assert item["demo_assessment"]
     assert "Demo analysis" not in item["scenario"]
+    issue.scenario = "Demo analysis · " + issue.scenario
+    assert audit_item(issue)["scenario"] == item["scenario"]
     assert (
         item["observed_behavior"]
-        == "The application reached its time limit 45 times."
+        == "45 occurrences. The latest request returned HTTP 503 after 853 ms."
     )
     issue.occurrence_count = 1
-    assert audit_item(issue)["observed_behavior"].endswith("once.")
+    issue.evidence = {
+        "attributes": {"http_status_code": 503, "duration_ms": "unknown"}
+    }
+    assert (
+        audit_item(issue)["observed_behavior"]
+        == "1 occurrence. The latest request returned HTTP 503."
+    )
+    issue.evidence = {}
+    assert audit_item(issue)["observed_behavior"] == "1 occurrence."

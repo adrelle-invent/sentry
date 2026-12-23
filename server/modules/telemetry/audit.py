@@ -64,19 +64,17 @@ def issue_query(filters: AuditFilters):
 
 def observed_behavior(issue: Issue, evidence: dict) -> str:
     count = issue.occurrence_count
-    frequency = "once" if count == 1 else f"{count:,} times"
-    title = issue.title.lower()
-    if title.rstrip(". ").endswith(("timed out", " timeout")):
-        return f"The application reached its time limit {frequency}."
+    behavior = "1 occurrence." if count == 1 else f"{count:,} occurrences."
     attributes = evidence.get("attributes")
-    status = (
-        attributes.get("http_status_code")
-        if isinstance(attributes, dict)
-        else None
-    )
-    behavior = f"The application reported this issue {frequency}."
-    if isinstance(status, int) and 500 <= status < 600:
-        behavior += " The server could not complete the latest request."
+    if not isinstance(attributes, dict):
+        return behavior
+    status = attributes.get("http_status_code")
+    duration = attributes.get("duration_ms")
+    if type(status) is int and 100 <= status <= 599:
+        behavior += f" The latest request returned HTTP {status}"
+        if type(duration) in (float, int) and 0 <= duration <= 86400000:
+            behavior += f" after {duration:,} ms"
+        return behavior + "."
     return behavior
 
 
@@ -88,7 +86,6 @@ def audit_item(issue: Issue):
     if isinstance(recommendations, dict):
         recommendations = list(recommendations.values())
     scenario = issue.scenario or ""
-    demo_prefix = "Demo analysis · "
     severity = (issue.severity or "unknown").lower()
     return {
         "id": str(issue.id),
@@ -104,8 +101,7 @@ def audit_item(issue: Issue):
         else priority_score(issue.severity, issue.occurrence_count),
         "endpoint": issue.endpoint or "",
         "method": issue.method or "",
-        "scenario": scenario.removeprefix(demo_prefix),
-        "demo_assessment": scenario.startswith(demo_prefix),
+        "scenario": scenario.removeprefix("Demo analysis · "),
         "observed_behavior": observed_behavior(issue, evidence),
         "root_cause": issue.root_cause or "",
         "business_impact": issue.business_impact or "",
@@ -126,11 +122,7 @@ def render_pdf(items: list[dict]) -> bytes:
     for item in items:
         story.append(Paragraph(escape(item["title"]), styles["Heading2"]))
         for key, value in item.items():
-            if (
-                key in ("title", "version", "demo_assessment")
-                or value == ""
-                or value == []
-            ):
+            if key in ("title", "version") or value == "" or value == []:
                 continue
             if key == "evidence":
                 value = ", ".join(map(str, value["request_ids"]))
@@ -138,12 +130,7 @@ def render_pdf(items: list[dict]) -> bytes:
                 value = " ".join(value)
             label = key.replace("_", " ").capitalize()
             if key == "scenario":
-                source = (
-                    "Demo assessment"
-                    if item.get("demo_assessment")
-                    else "AI-assisted assessment"
-                )
-                story.append(Paragraph(source, styles["Heading3"]))
+                story.append(Paragraph("Issue assessment", styles["Heading3"]))
             if key == "root_cause":
                 label = "Possible root cause"
             if key == "business_impact":

@@ -13,6 +13,7 @@ from modules.users.auth import can_manage
 from modules.users.models import User
 
 UNDO_WINDOW = timedelta(seconds=10)
+HISTORY_PAGE_SIZE = 5
 
 
 class Change(BaseModel):
@@ -124,7 +125,7 @@ async def history(
     stmt = activities(issue)
     if before is not None:
         stmt = stmt.where(IssueActivity.version < before)
-    rows = (await db.scalars(stmt.limit(51))).all()
+    rows = (await db.scalars(stmt.limit(HISTORY_PAGE_SIZE + 1))).all()
     return {
         "status": issue.status,
         "version": issue.version,
@@ -140,7 +141,7 @@ async def history(
             and can_manage(user)
         )
         else None,
-        "has_more": len(rows) > 50,
+        "has_more": len(rows) > HISTORY_PAGE_SIZE,
         "items": [
             {
                 "version": row.version,
@@ -149,6 +150,6 @@ async def history(
                 "note": row.note,
                 "created_at": row.created_at,
             }
-            for row in rows[:50]
+            for row in rows[:HISTORY_PAGE_SIZE]
         ],
     }

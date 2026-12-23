@@ -48,24 +48,24 @@ SERVICES = (
 DEMO_ANALYSIS = {
     "/checkout": Analysis(
         category="FH",
-        scenario="Demo analysis · A customer is trying to pay for an order at checkout.",
-        root_cause="The payment provider may be taking longer to respond than checkout allows.",
-        business_impact="Customers may leave without completing their purchase or pay twice if they try again.",
+        scenario="During POST /checkout, the service waits for the payment gateway to authorize the transaction.",
+        root_cause="Gateway latency may exceed the checkout timeout. The gateway could still authorize the payment after checkout stops waiting.",
+        business_impact="A customer may see a failed checkout even if the payment succeeded. Retrying could create a duplicate charge.",
         recommendations=[
-            "Check why payment confirmations are delayed.",
-            "Confirm whether the payment went through before trying again.",
-            "Make sure a repeat attempt cannot charge the customer twice.",
+            "Compare gateway response times with the timeout configured for checkout.",
+            "Check the payment status with the gateway before retrying an authorization.",
+            "If the gateway supports idempotency keys, reuse the original key and verify that retries produce only one charge.",
         ],
     ),
     "/inventory/reserve": Analysis(
         category="CON",
-        scenario="Demo analysis · The store is setting aside an item for an order.",
-        root_cause="Another order may be holding up the stock update while it waits for a response.",
-        business_impact="Customers may be unable to order an item even when it is in stock.",
+        scenario="POST /inventory/reserve updates available stock when an order reserves an item.",
+        root_cause="A transaction may hold a row lock while waiting for a network call. Other reservations for that item can then exceed the lock timeout.",
+        business_impact="Orders for the same item may fail even when inventory is available.",
         recommendations=[
-            "Check what happens when two orders request the same item.",
-            "Finish the stock update before waiting for another service.",
-            "Verify that the remaining stock is correct after both orders.",
+            "Check which transactions block stock updates during concurrent reservations.",
+            "Move network calls outside the transaction that updates inventory.",
+            "Run concurrent reservations for one item and verify both lock wait times and the final stock count.",
         ],
     ),
 }
