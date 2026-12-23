@@ -23,7 +23,6 @@ function Results({ request }: { request: HistoryRequest }) {
   if (failed) return <LoadError title="Couldn’t load history" detail="Use Refresh to retry this selection." />;
   if (!data) return (
     <div className="space-y-3">
-      <p className="text-sm text-neutral-foreground">Retrieving historical data…</p>
       <Loading label="Loading history" variant={intent === "search" || intent === "fixes" ? "rows" : "overview"} />
     </div>
   );
@@ -94,39 +93,10 @@ export default function History({ revision }: { revision: number }) {
 
   return (
     <>
-      <section className="card gap-4 p-4 sm:p-5">
-        <form className="space-y-3" onSubmit={(event) => {
-          event.preventDefault();
-          ask(question);
-        }}>
-          <label className="card-title" htmlFor="history-question">Ask about reliability</label>
-          <div className="flex items-center gap-2">
-            <input
-              id="history-question"
-              className="form-input min-w-0 flex-1"
-              value={question}
-              placeholder="Summarize reliability in the last 7 days"
-              onChange={(e) => { setQuestion(e.target.value); setError(""); }}
-              maxLength={500}
-            />
-            <button className="button button-primary" disabled={!services || question.trim().length < 2}>
-              Ask <ArrowUp size={15} aria-hidden="true" />
-            </button>
-            {(question || request.intent !== "overview" || invalid) && (
-              <button type="button" className="button button-ghost" onClick={() =>
-                apply({ intent: "overview", start: shift(today, -29), end: today, service_id: scope.service_id }, "")
-              }>Clear</button>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {["Summarize last week", "Most frequent issues", "Previous fixes", "Incidents last month"].map((prompt) => (
-              <button type="button" key={prompt} className="button button-outline button-sm"
-                onClick={() => ask(prompt)}>{prompt}</button>
-            ))}
-          </div>
-        </form>
-        <div className="flex flex-wrap items-center gap-3 border-t pt-4">
-          <div className="min-w-0 w-full sm:w-60">
+      <section className="card gap-3 p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="card-title mr-auto" htmlFor="history-question">Ask about reliability</label>
+          <div className="min-w-0 w-full sm:w-52">
             <select className="form-select truncate" aria-label="Service" value={scope.service_id ?? ""}
               onChange={(e) => filter({ ...scope, service_id: e.target.value || undefined })}>
               <option value="">All services</option>
@@ -135,13 +105,12 @@ export default function History({ revision }: { revision: number }) {
               {services?.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.environment}</option>)}
             </select>
           </div>
-          <button className="button button-outline" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+          <button className="button button-outline w-full sm:w-auto" aria-expanded={editing} onClick={() => setEditing(!editing)}>
             <CalendarDays size={15} aria-hidden="true" /> {scope.start} – {scope.end} UTC
           </button>
-          <span className="text-xs text-neutral-foreground">Up to one year</span>
         </div>
         {editing && (
-          <div className="space-y-3">
+          <div className="space-y-3 rounded-md bg-muted/50 p-3">
             <div className="flex flex-wrap gap-2">
               {["Last 7 days", "Last 30 days", "Last month", "This year"].map((preset) => (
                 <button key={preset} className="button button-outline button-sm" onClick={() => {
@@ -162,13 +131,43 @@ export default function History({ revision }: { revision: number }) {
                 <input className="form-input" type="date" name="end" defaultValue={scope.end} max={today} required />
               </label>
               <button className="button button-primary">Apply dates</button>
+              <span className="self-center text-xs text-neutral-foreground">Up to one year · UTC</span>
             </form>
           </div>
         )}
+        <form className="space-y-2" onSubmit={(event) => {
+          event.preventDefault();
+          ask(question);
+        }}>
+          <div className="flex items-center gap-2">
+            <input
+              id="history-question"
+              className="form-input min-w-0 flex-1"
+              value={question}
+              placeholder="Summarize reliability in the last 7 days"
+              onChange={(e) => { setQuestion(e.target.value); setError(""); }}
+              maxLength={500}
+            />
+            <button className="button button-primary" disabled={!services || question.trim().length < 2}>
+              Ask <ArrowUp size={15} aria-hidden="true" />
+            </button>
+            {(question || request.intent !== "overview" || invalid) && (
+              <button type="button" className="button button-ghost" onClick={() =>
+                apply({ intent: "overview", start: shift(today, -29), end: today, service_id: scope.service_id }, "")
+              }>Clear</button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-x-1 gap-y-1">
+            {["Summarize last week", "Most frequent issues", "Previous fixes", "Incidents last month"].map((prompt) => (
+              <button type="button" key={prompt} className="button button-ghost button-sm text-neutral-foreground"
+                onClick={() => ask(prompt)}>{prompt}</button>
+            ))}
+          </div>
+        </form>
         {serviceError && <LoadError title="Couldn’t load services" detail="Refresh to retry." />}
-        {(error || invalid) && <p role="alert" className="form-error">{error || invalid}</p>}
+        {(error || invalid) && <p role="alert" className="form-error">{error || invalid}{error && !invalid && " Showing the previous results."}</p>}
       </section>
-      {!invalid && !error && <Results key={JSON.stringify([request, revision])} request={request} />}
+      {!invalid && <Results key={JSON.stringify([request, revision])} request={request} />}
     </>
   );
 }

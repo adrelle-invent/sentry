@@ -356,7 +356,9 @@ export default function ReportsList() {
     <div className="space-y-5">
       <PageHeader
         title="Reliability reports"
-        description="Request success, latency and error budgets by service."
+        description={history
+          ? "Investigate past incidents, recurring issues and recorded fixes."
+          : "Request success, latency and error budgets by service."}
       >
         <div className="flex gap-2">
           <button
