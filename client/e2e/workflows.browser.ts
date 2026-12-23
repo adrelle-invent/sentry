@@ -441,3 +441,29 @@ test.describe("annual history", () => {
     await expect(page.getByRole("link", { name: /Gateway timeout/ })).toHaveAttribute("href", "/issues?service_id=s&id=a");
   });
 });
+
+test("unknown pages offer public navigation", async ({ page }) => {
+  await page.goto("/missing-page");
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  await expect(page.getByText("Error 404")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
+  await page.getByRole("link", { name: "Back to home" }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test.describe("session recovery", () => {
+  test.use({ signedIn: true });
+  test("retries the session check without reloading or losing filters", async ({ page }) => {
+    await page.route("**/auth/me", (route) => route.fulfill({ status: 503, json: {} }));
+    await page.goto("/reports?service_id=s");
+    await expect(page.getByRole("alert")).toContainText("verify your session");
+    await expect(page.getByRole("heading", { name: "Reliability reports" })).toHaveCount(0);
+    await page.unroute("**/auth/me");
+    const navigations: string[] = [];
+    page.on("framenavigated", (frame) => navigations.push(frame.url()));
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(page.getByRole("heading", { name: "Reliability reports" })).toBeVisible();
+    await expect(page.getByLabel("Service", { exact: true })).toHaveValue("s");
+    expect(navigations).toEqual([]);
+  });
+});

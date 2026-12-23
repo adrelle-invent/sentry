@@ -1,3 +1,5 @@
+import { ShieldQuestion } from "lucide-react";
+import RecoveryPage from "./RecoveryPage";
 import Loading from "@/components/Loading";
 import { useEffect, useState, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
@@ -14,6 +16,7 @@ export default function ConsoleGate({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser>();
   const [expired, setExpired] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const token = sessionStorage.getItem("access_token");
 
   useEffect(() => {
@@ -42,7 +45,7 @@ export default function ConsoleGate({ children }: { children: ReactNode }) {
       window.clearTimeout(timer);
       window.removeEventListener("session-expired", expire);
     };
-  }, [token]);
+  }, [token, attempt]);
 
   if (!token || expired)
     return (
@@ -54,15 +57,17 @@ export default function ConsoleGate({ children }: { children: ReactNode }) {
     );
   if (failed)
     return (
-      <div role="alert" className="card-well m-6">
-        Could not check your session.{" "}
-        <button
-          className="button button-outline"
-          onClick={() => window.location.reload()}
-        >
-          Retry
-        </button>
-      </div>
+      <RecoveryPage
+        icon={ShieldQuestion}
+        label="Session check"
+        title="We couldn’t verify your session"
+        retry={() => {
+          setFailed(false);
+          setAttempt((n) => n + 1);
+        }}
+      >
+        Check your connection and try again to continue to your workspace.
+      </RecoveryPage>
     );
   if (!user) return <Loading variant="session" label="Checking session…" />;
   return (
