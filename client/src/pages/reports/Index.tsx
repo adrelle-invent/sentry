@@ -340,7 +340,8 @@ function Summary({ report }: { report: Report }) {
 
 export default function ReportsList() {
   const [period, setPeriod] = useState<ReportPeriod>("30d");
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const history = params.get("view") === "history";
   const service = params.get("service_id") ?? "";
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{
@@ -352,6 +353,7 @@ export default function ReportsList() {
   const loading = result?.key !== key;
   const report = loading ? undefined : result?.report;
   useEffect(() => {
+    if (history) return;
     let active = true;
     api
       .getReports(period, service)
@@ -372,7 +374,7 @@ export default function ReportsList() {
     return () => {
       active = false;
     };
-  }, [key, period, service]);
+  }, [history, key, period, service]);
   return (
     <div className="space-y-5">
       <PageHeader
@@ -382,55 +384,79 @@ export default function ReportsList() {
         <div className="flex gap-2">
           <button
             className="button button-outline"
-            disabled={loading}
+            disabled={!history && loading}
             onClick={() => setRevision((x) => x + 1)}
           >
-            <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
+            <RefreshCw size={15} className={!history && loading ? "animate-spin" : ""} />
             Refresh
           </button>
-          <button
+          {!history && <button
             className="button button-default"
             disabled={!report?.services.length}
             onClick={() => report && exportCsv(report)}
           >
             <Download size={15} />
             Export CSV
-          </button>
+          </button>}
         </div>
       </PageHeader>
-      <div className="card p-4 flex-row flex-wrap items-center gap-3">
-        <div className="segmented-switcher">
-          {(Object.keys(periods) as ReportPeriod[]).map((id) => (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="segmented-switcher" role="group" aria-label="Report view">
+          {["Reliability", "Annual history"].map((label, index) => (
             <button
-              key={id}
-              className={`segmented-tab ${period === id ? "active" : ""}`}
-              aria-pressed={period === id}
-              onClick={() => setPeriod(id)}
+              key={label}
+              className={history === Boolean(index) ? "segmented-tab active" : "segmented-tab"}
+              aria-pressed={history === Boolean(index)}
+              onClick={() => {
+                const next = new URLSearchParams(params);
+                if (index) next.set("view", "history");
+                else next.delete("view");
+                setParams(next);
+              }}
             >
-              {periods[id]}
+              {label}
             </button>
           ))}
         </div>
         <div className="min-w-0 w-full sm:w-64">
           <ServiceFilter />
         </div>
-        {report && (
-          <span className="text-xs text-neutral-foreground sm:ml-auto">
-            {new Date(report.start).toLocaleString()} –{" "}
-            {new Date(report.end).toLocaleString()}
-          </span>
-        )}
       </div>
-      {loading ? (
-        <Loading label="Loading report…" variant="overview" />
-      ) : report ? (
-        <Summary report={report} />
+      {history ? (
+        <AnnualHistory service={service} revision={revision} />
       ) : (
-        <p className="form-error" role="alert">
-          {result?.error}
-        </p>
+        <>
+          <div className="card p-4 flex-row flex-wrap items-center gap-3">
+            <div className="segmented-switcher">
+              {(Object.keys(periods) as ReportPeriod[]).map((id) => (
+                <button
+                  key={id}
+                  className={`segmented-tab ${period === id ? "active" : ""}`}
+                  aria-pressed={period === id}
+                  onClick={() => setPeriod(id)}
+                >
+                  {periods[id]}
+                </button>
+              ))}
+            </div>
+            {report && (
+              <span className="text-xs text-neutral-foreground sm:ml-auto">
+                {new Date(report.start).toLocaleString()} –{" "}
+                {new Date(report.end).toLocaleString()}
+              </span>
+            )}
+          </div>
+          {loading ? (
+            <Loading label="Loading report…" variant="overview" />
+          ) : report ? (
+            <Summary report={report} />
+          ) : (
+            <p className="form-error" role="alert">
+              {result?.error}
+            </p>
+          )}
+        </>
       )}
-      <AnnualHistory service={service} revision={revision} />
     </div>
   );
 }

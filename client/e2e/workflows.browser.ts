@@ -312,6 +312,18 @@ test("installed app and browser icons use the AD. Sentry brand", async ({
 
 test.describe("dashboard API responses", () => {
   test.use({ signedIn: true });
+  test("dashboard links select the incident and service report", async ({ page }) => {
+    await page.goto("/dashboard");
+    await page.getByRole("link", { name: /Checkout API · Elevated failure rate/ }).click();
+    await expect(page.locator("article#inc details")).toHaveAttribute("open", "");
+    await page.goBack();
+    await page.getByRole("link", { name: "Checkout API", exact: true }).click();
+    await expect(page).toHaveURL(/reports\?service_id=s$/);
+    await expect(page.getByLabel("Service", { exact: true })).toHaveValue("s");
+    await page.getByRole("button", { name: "Latency", exact: true }).click();
+    await expect(page.getByText(/Dashed line at 95% target/)).toBeVisible();
+  });
+
   test("a new workspace guides the owner to service setup", async ({
     page,
   }) => {
@@ -399,5 +411,33 @@ test.describe("event cursor navigation", () => {
     await expect(page.getByText("Earlier event")).toBeVisible();
     await page.getByLabel("Severity").selectOption({ index: 1 });
     await expect(page.getByText("Latest event")).toBeVisible();
+  });
+});
+
+test.describe("annual history", () => {
+  test.use({ signedIn: true });
+  test("keeps the selected service and year when looking up prior fixes", async ({ page }) => {
+    await page.route("**/events/reports/annual?**", (route) => route.fulfill({
+      json: {
+        year: 2024, events: 13, requests: 0, failures: 0,
+        success_percent: null, latency_percent: null,
+        opened: 3, recovered: 2, issue_count: 0, occurrences: 0, issues: [],
+      },
+    }));
+    await page.route("**/events/reports/annual/search", (route) => route.fulfill({
+      json: { mode: "keywords", items: [{
+        id: "a", title: "Gateway timeout", service: "Checkout API", service_id: "s",
+        status: "resolved", note: "Restored gateway capacity.", created_at: "2024-03-02T12:00:00Z",
+      }] },
+    }));
+    await page.goto("/reports?view=history&year=2024&service_id=s");
+    await page.getByRole("button", { name: "How many incidents opened?" }).click();
+    await expect(page.getByRole("status")).toContainText("3 incidents opened");
+    await page.getByLabel("History question").fill("Gateway timeout");
+    const sent = page.waitForRequest("**/events/reports/annual/search");
+    await page.getByRole("button", { name: "Ask", exact: true }).click();
+    expect((await sent).postDataJSON()).toEqual({ query: "Gateway timeout", service_id: "s", year: 2024 });
+    await expect(page.getByText(/Restored gateway capacity/)).toBeVisible();
+    await expect(page.getByRole("link", { name: /Gateway timeout/ })).toHaveAttribute("href", "/issues?service_id=s&id=a");
   });
 });

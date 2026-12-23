@@ -148,6 +148,19 @@ export interface AnnualReport {
   }[];
 }
 
+export interface HistoryResults {
+  mode: "keywords" | "keyword_fallback" | "hybrid";
+  items: {
+    id: string;
+    title: string;
+    status: string;
+    service_id: string;
+    service: string;
+    note: string | null;
+    created_at: string | null;
+  }[];
+}
+
 export interface RelatedFix {
   id: string;
   issue_number: number;
@@ -324,6 +337,12 @@ export const api = {
 
   getReliability: async (): Promise<Reliability | undefined> =>
     fetchApi<Reliability>("/events/reliability"),
+
+  searchHistory: (query: string, year: number, service: string) =>
+    fetchApi<HistoryResults>("/events/reports/annual/search", {
+      method: "POST",
+      body: JSON.stringify({ query, year, service_id: service || undefined }),
+    }),
 
   annualReport: (year: number, serviceId: string) =>
     fetchApi<AnnualReport>("/events/reports/annual", {

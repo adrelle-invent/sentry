@@ -137,9 +137,19 @@ Start with the issue’s own timeline. **Find similar fixes** queries `GET /api/
 
 Changing the endpoint or model schedules reindexing. Remove the settings and restart both processes to disable semantic lookup. Stored vectors remain. Keyword search and exact history work without a provider.
 
+### Dashboard and reports
+
+The Dashboard refreshes `GET /api/v1/dashboard/overview` every minute. It shows rolling 30-day service objectives, the remaining success budget, active incidents and recent open issues. The last evaluation time comes from the SLO worker. The refresh time records when the browser received the snapshot.
+
+In Reports, select a service to see its targets. The Reliability view compares two equal windows. Request trends show eligible requests, failures, success and latency compliance. Each service has separate budgets for server failures and requests above 500 ms. The current burn table always uses the latest alert windows.
+
 ### Annual reports
 
 `GET /api/v1/events/reports/annual?year=2025` accepts an optional `service_id`. The report covers the UTC calendar year. It combines retained counters and grouped issue history, ranks the ten most frequent issues and displays their current status. Openings and recoveries count by transition date, so a recovery can belong to an earlier year.
+
+In **Reports → Annual history**, select a service and UTC year. The suggested questions summarize counts or rank issues from the loaded report. Other questions search issue descriptions. For example, try “Have we seen payment gateway timeouts before?” The filters determine scope. Use the service selector instead of typing a service name into the question.
+
+`POST /api/v1/events/reports/annual/search` accepts `year`, optional `service_id` and a `query` up to 500 characters. It matches up to five issues with live or archived occurrences during the year. Status and the latest valid resolution note reflect the current issue record, so the dated fix may fall outside that year. When embeddings are configured, search sends the query topic to the configured provider and also considers vector matches. Avoid sensitive text. Without a provider or if embedding fails, search uses keywords. No chat model is required.
 
 ## Notifications
 

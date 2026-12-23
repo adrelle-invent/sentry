@@ -1,3 +1,5 @@
+import { useSearchParams } from "react-router-dom";
+import HistoryQuestion from "./HistoryQuestion";
 import Loading from "@/components/Loading";
 import { useEffect, useState } from "react";
 import { api, type AnnualReport } from "@/lib/api";
@@ -64,29 +66,36 @@ function YearResult({ year, service }: { year: number; service: string }) {
   }, [year, service]);
   if (failed) return <p role="alert">Unable to load annual history. Refresh to retry.</p>;
   if (!data) return <Loading label="Loading year…" variant="inline" />;
-  return <AnnualSummary data={data} />;
+  return (
+    <>
+      <HistoryQuestion data={data} service={service} />
+      <div className="card p-4"><AnnualSummary data={data} /></div>
+    </>
+  );
 }
 
 export default function AnnualHistory({ service, revision }: { service: string; revision: number }) {
   const current = new Date().getUTCFullYear();
-  const [year, setYear] = useState(current - 1);
-  const [open, setOpen] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const selected = Number(params.get("year"));
+  const year = Number.isInteger(selected) && selected > 0 && selected <= current
+    ? selected : current;
   return (
-    <details className="card p-4" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary className="cursor-pointer font-semibold">Annual issue and incident history</summary>
-      <div className="space-y-4 pt-4">
-        <form className="flex items-end gap-3" onSubmit={(e) => {
-          e.preventDefault();
-          setYear(Number(new FormData(e.currentTarget).get("year")));
-        }}>
-          <label className="form-group">
-            <span className="form-label">Calendar year (UTC)</span>
-            <input type="number" className="form-input" name="year" min={1} max={current} required defaultValue={year} />
-          </label>
-          <button className="button button-outline">Show year</button>
-        </form>
-        {open && <YearResult key={`${year}:${service}:${revision}`} year={year} service={service} />}
-      </div>
-    </details>
+    <>
+      <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => {
+        e.preventDefault();
+        const next = new URLSearchParams(params);
+        next.set("year", String(new FormData(e.currentTarget).get("year")));
+        setParams(next);
+      }}>
+        <label className="form-group">
+          <span className="form-label">Calendar year (UTC)</span>
+          <input key={year} type="number" className="form-input" name="year"
+            min={1} max={current} required defaultValue={year} />
+        </label>
+        <button className="button button-outline">Show year</button>
+      </form>
+      <YearResult key={`${year}:${service}:${revision}`} year={year} service={service} />
+    </>
   );
 }
