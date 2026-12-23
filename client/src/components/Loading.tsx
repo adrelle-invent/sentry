@@ -60,6 +60,16 @@ export default function Loading({
             ))}
           </div>
         )}
+        {variant === "overview" && (
+          <div className="grid gap-4 lg:grid-cols-2">
+            {[0, 1].map(i => (
+              <div key={i} className="card gap-4 p-4">
+                <Block size="h-4 w-40" />
+                <Block size="h-36 w-full" />
+              </div>
+            ))}
+          </div>
+        )}
         {variant !== "metrics" &&
           variant !== "welcome" &&
           variant !== "auth" && (

@@ -10,3 +10,7 @@ export function measurement(p: Pick<TrendPoint, "requests" | "failures" | "slow_
   const bad = mode === "Success" ? p.failures : p.slow_requests;
   return 100 * (p.requests - bad) / p.requests;
 }
+
+export function errorRate({ requests, failures }: Pick<TrendPoint, "requests" | "failures">) {
+  return requests ? 100 * failures / requests : null;
+}

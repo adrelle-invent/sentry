@@ -44,9 +44,9 @@ function BurnRow({
 export default function BudgetBurn({ services }: { services: BurnService[] }) {
   if (!services.some((s) => s.burn)) return null;
   return (
-    <section className="card">
-      <div className="card-header">
-        <h2 className="card-title">Current error budget burn</h2>
+    <details className="card">
+      <summary className="cursor-pointer px-5 py-4 text-sm font-semibold">Current error budget burn</summary>
+      <div className="px-5 pb-3">
         <p className="card-description">
           1× consumes the budget at the planned rate. These recent windows stay
           the same when you change the report period.
@@ -75,6 +75,6 @@ export default function BudgetBurn({ services }: { services: BurnService[] }) {
         Warning requires at least 6× over both 30 minutes and 6 hours.
         A dash means no eligible requests.
       </div>
-    </section>
+    </details>
   );
 }

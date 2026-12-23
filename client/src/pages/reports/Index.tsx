@@ -16,7 +16,7 @@ import {
   Target,
 } from "lucide-react";
 import BudgetBurn from "./BudgetBurn";
-import RequestTrend from "./RequestTrend";
+import { ReportCharts } from "./RequestTrend";
 import {
   api,
   type Measurements,
@@ -182,7 +182,7 @@ function Summary({ report }: { report: Report }) {
   return (
     <>
       <MetricGrid cards={cards} />
-      <RequestTrend report={report} />
+      <ReportCharts report={report} />
       <section className="card">
         <div className="card-header">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -209,7 +209,7 @@ function Summary({ report }: { report: Report }) {
               <p className="mt-1 text-neutral-foreground">
                 Send <code>http.request.completed</code> events with HTTP
                 status, duration, method and endpoint. Ordinary logs still
-                appear in the trend chart.
+                appear in Event volume.
               </p>
             </div>
           )}

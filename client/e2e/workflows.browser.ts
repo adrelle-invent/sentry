@@ -569,3 +569,23 @@ test.describe("notification bell", () => {
     await expect(popup).toBeHidden();
   });
 });
+
+test.describe("reliability charts", () => {
+  test.use({ signedIn: true });
+  test("changes series and inspects intervals without another report request", async ({ page }) => {
+    let requests = 0;
+    page.on("request", request => {
+      if (new URL(request.url()).pathname.endsWith("/events/reports")) requests++;
+    });
+    await page.goto("/reports");
+    await page.getByRole("button", { name: "Errors", exact: true }).click();
+    const chart = page.getByRole("slider", { name: "Error and fatal events time interval" });
+    await chart.press("Home");
+    await expect(chart).toHaveAttribute("aria-valuetext", /· 2$/);
+    await chart.press("ArrowRight");
+    await expect(chart).toHaveAttribute("aria-valuetext", /· 3$/);
+    await page.getByRole("button", { name: "Failures", exact: true }).click();
+    await expect(page.getByRole("slider", { name: /HTTP 5xx responses/ })).toBeVisible();
+    expect(requests).toBe(1);
+  });
+});
