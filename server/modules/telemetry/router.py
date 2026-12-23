@@ -30,6 +30,11 @@ from modules.telemetry.services import lifecycle
 from modules.telemetry.services.annual import annual_report
 from modules.telemetry.services.embeddings import related_fixes
 from modules.telemetry.services.event_service import EventService
+from modules.telemetry.services.history import (
+    HistoryRequest,
+    get_history,
+    summarize_history,
+)
 from modules.telemetry.services.history_search import search_history
 from modules.telemetry.services.metrics import Period, report, window
 from modules.tenancy.deps import ProducerDep
@@ -175,6 +180,14 @@ async def get_event_alerts(db: SessionDep):
         }
         for job in jobs
     ]
+
+
+@router.post("/reports/history")
+async def report_history(db: SessionDep, body: HistoryRequest):
+    result = await get_history(db, body)
+    # Release the read connection before waiting on optional text generation.
+    await db.close()
+    return {**result, "summary": await summarize_history(result)}
 
 
 class HistorySearch(BaseModel):

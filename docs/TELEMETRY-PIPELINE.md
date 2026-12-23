@@ -143,13 +143,28 @@ The Dashboard refreshes `GET /api/v1/dashboard/overview` every minute. It shows 
 
 In Reports, select a service to see its targets. The Reliability view compares two equal windows. Request trends show eligible requests, failures, success and latency compliance. Each service has separate budgets for server failures and requests above 500 ms. The current burn table always uses the latest alert windows.
 
-### Annual reports
+### History
 
-`GET /api/v1/events/reports/annual?year=2025` accepts an optional `service_id`. The report covers the UTC calendar year. It combines retained counters and grouped issue history, ranks the ten most frequent issues and displays their current status. Openings and recoveries count by transition date, so a recovery can belong to an earlier year.
+Open **Reports → History**. The initial view covers 30 UTC dates including today. Select a service and click the date range for presets or custom dates. Both dates are inclusive. Clear returns to the 30-day overview for the selected service. The URL preserves dates and service. Question text stays out of the URL.
 
-In **Reports → Annual history**, select a service and UTC year. The suggested questions summarize counts or rank issues from the loaded report. Other questions search issue descriptions. For example, try “Have we seen payment gateway timeouts before?” The filters determine scope. Use the service selector instead of typing a service name into the question.
+The question field recognizes common English phrases and service names. Check the displayed filters before using the answer. It handles one question at a time.
 
-`POST /api/v1/events/reports/annual/search` accepts `year`, optional `service_id` and a `query` up to 500 characters. It matches up to five issues with live or archived occurrences during the year. Status and the latest valid resolution note reflect the current issue record, so the dated fix may fall outside that year. When embeddings are configured, search sends the query topic to the configured provider and also considers vector matches. Avoid sensitive text. Without a provider or if embedding fails, search uses keywords. No chat model is required.
+| Example | Interpretation |
+| --- | --- |
+| Summarize reliability in 7 days | Today and the previous six UTC dates |
+| Summarize Checkout reliability during the first week of January 2025 | January 1–7 for the matching service |
+| Incidents last month | Openings and recoveries during the previous calendar month |
+| Most frequent issues last week | Occurrences from the previous Monday through Sunday |
+| Previous fixes | Latest valid notes on issues with occurrences in the selected period |
+| Have we seen payment gateway timeouts before? | Keyword search with optional semantic matching |
+
+The console calls `POST /api/v1/events/reports/history` with `start`, `end`, optional `service_id`, an intent and optional search terms. The API rejects reversed dates, future dates, queries longer than 500 characters and intervals longer than one calendar year. Calendar summaries use retained request counters and combine live issue occurrences with archived daily counts. The response includes up to ten recent incident transitions and ten ranked issues. Openings and recoveries are counted independently. For intervals of at most 182 days with prior traffic, rate changes compare the preceding equal period. Trends use daily buckets up to 45 days and calendar months thereafter.
+
+Issue searches return up to ten matches. Status and the latest recorded resolution reflect the current issue record. The fix may fall outside the selected period. With [embeddings](#related-fixes) configured, search sends the topic to the provider. Avoid sensitive text. A provider failure falls back to keywords.
+
+Optional text generation requires `HISTORY_AI_MODEL` on the API. It uses `ISSUE_AI_BASE_URL` and `ISSUE_AI_API_KEY` for a chat-completions endpoint. Only the intent and aggregate numbers are sent for summary and incident questions. The UI labels generated text and displays the underlying evidence. Without this setting or on a provider error, the console summarizes the counts directly.
+
+The earlier `GET /api/v1/events/reports/annual` and `POST /api/v1/events/reports/annual/search` endpoints remain available for calendar-year clients.
 
 ## Notifications
 

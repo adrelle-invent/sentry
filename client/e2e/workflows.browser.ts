@@ -414,31 +414,52 @@ test.describe("event cursor navigation", () => {
   });
 });
 
-test.describe("annual history", () => {
+test.describe("historical investigation", () => {
   test.use({ signedIn: true });
-  test("keeps the selected service and year when looking up prior fixes", async ({ page }) => {
-    await page.route("**/events/reports/annual?**", (route) => route.fulfill({
-      json: {
-        year: 2024, events: 13, requests: 0, failures: 0,
-        success_percent: null, latency_percent: null,
-        opened: 3, recovered: 2, issue_count: 0, occurrences: 0, issues: [],
-      },
-    }));
-    await page.route("**/events/reports/annual/search", (route) => route.fulfill({
-      json: { mode: "keywords", items: [{
-        id: "a", title: "Gateway timeout", service: "Checkout API", service_id: "s",
-        status: "resolved", note: "Restored gateway capacity.", created_at: "2024-03-02T12:00:00Z",
-      }] },
-    }));
-    await page.goto("/reports?view=history&year=2024&service_id=s");
-    await page.getByRole("button", { name: "How many incidents opened?" }).click();
-    await expect(page.getByRole("status")).toContainText("3 incidents opened");
-    await page.getByLabel("History question").fill("Gateway timeout");
-    const sent = page.waitForRequest("**/events/reports/annual/search");
-    await page.getByRole("button", { name: "Ask", exact: true }).click();
-    expect((await sent).postDataJSON()).toEqual({ query: "Gateway timeout", service_id: "s", year: 2024 });
+  test("updates the date range and results for a summary, then a fix lookup", async ({ page }) => {
+    const requests: Record<string, unknown>[] = [];
+    await page.route("**/events/reports/history", (route) => {
+      const body = route.request().postDataJSON();
+      requests.push(body);
+      if (body.intent === "search") return route.fulfill({
+        json: { ...body, mode: "keywords", items: [{
+          id: "a", title: "Gateway timeout", service: "Checkout API", service_id: "s",
+          status: "resolved", note: "Restored gateway capacity.", created_at: "2025-01-02T12:00:00Z",
+        }] },
+      });
+      return route.fulfill({ json: {
+        ...body, events: 13, requests: 10, failures: 1, success_percent: 90,
+        latency_percent: 90, opened: 1, recovered: 1, issue_count: 0, occurrences: 0,
+        issues: [], summary: null, daily: [{ day: body.start, requests: 10, failures: 1, fast: 9 }],
+        incidents: [{ id: "inc", service: "Checkout API", objective: "success", severity: "critical",
+          opened_at: "2025-01-01T00:00:00Z", resolved_at: "2025-01-02T00:00:00Z" }],
+      } });
+    });
+    await page.goto("/reports?view=history");
+    await expect(page.getByText("Historical overview")).toBeVisible();
+    const field = page.getByLabel("Ask about reliability");
+    await field.fill("Summarize Checkout reliability during the first week of January 2025");
+    await field.press("Enter");
+    await expect(page.getByText("Reliability summary", { exact: true })).toBeVisible();
+    await expect(page.getByText("2025-01-01 – 2025-01-07 UTC")).toBeVisible();
+    expect(requests.at(-1)).toEqual({ intent: "summary", start: "2025-01-01", end: "2025-01-07", service_id: "s" });
+    await expect(page.getByText("Request trends · Daily")).toBeVisible();
+    await field.fill("Gateway timeout");
+    await field.press("Enter");
     await expect(page.getByText(/Restored gateway capacity/)).toBeVisible();
-    await expect(page.getByRole("link", { name: /Gateway timeout/ })).toHaveAttribute("href", "/issues?service_id=s&id=a");
+    await expect(page.getByText("Request trends · Daily")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Gateway timeout/ })).toHaveAttribute("href", "/issues?id=a&service_id=s");
+    await field.fill("Summarize the last 10 years");
+    await field.press("Enter");
+    await expect(page.getByRole("alert")).toContainText("one year");
+    expect(requests).toHaveLength(3);
+    await page.getByRole("button", { name: "Clear", exact: true }).click();
+    await expect(page.getByText("Historical overview")).toBeVisible();
+    await page.getByRole("button", { name: /UTC$/ }).click();
+    await page.getByRole("button", { name: "Last 7 days" }).click();
+    await expect(page.getByText("Historical overview")).toBeVisible();
+    await page.setViewportSize({ width: 375, height: 850 });
+    expect(await page.locator("main").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   });
 });
 

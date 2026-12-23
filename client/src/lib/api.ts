@@ -128,8 +128,28 @@ export interface BurnSignal {
   rates: Record<"5" | "30" | "60" | "360", number | null>;
 }
 
-export interface AnnualReport {
-  year: number;
+export interface HistoryScope {
+  start: string;
+  end: string;
+  service_id?: string;
+}
+export interface HistoryRequest extends HistoryScope {
+  intent: "overview" | "summary" | "incidents" | "issues" | "search" | "fixes";
+  query?: string;
+}
+export interface HistoryReport extends HistoryScope {
+  intent: "overview" | "summary" | "incidents" | "issues";
+  summary: string | null;
+  previous?: { requests: number; failures: number; fast: number } | null;
+  daily: { day: string; requests: number; failures: number; fast: number }[];
+  incidents: {
+    id: string;
+    service: string;
+    objective: "latency" | "success";
+    severity: string;
+    opened_at: string;
+    resolved_at: string | null;
+  }[];
   events: number;
   requests: number;
   failures: number;
@@ -141,6 +161,7 @@ export interface AnnualReport {
   occurrences: number;
   issues: {
     id: string;
+    service_id: string;
     title: string;
     service: string;
     status: string;
@@ -148,8 +169,9 @@ export interface AnnualReport {
   }[];
 }
 
-export interface HistoryResults {
-  mode: "keywords" | "keyword_fallback" | "hybrid";
+export interface HistoryResults extends HistoryScope {
+  intent: "search" | "fixes";
+  mode: "recorded" | "keywords" | "keyword_fallback" | "hybrid";
   items: {
     id: string;
     title: string;
@@ -157,6 +179,7 @@ export interface HistoryResults {
     service_id: string;
     service: string;
     note: string | null;
+    root_cause: string | null;
     created_at: string | null;
   }[];
 }
@@ -245,6 +268,7 @@ function toLog(event: EventRecord, services: LogService[]): Log {
 }
 
 export interface Incident {
+  paused?: boolean;
   related_issues: { id: string; title: string; requests: number }[];
   service_id: string;
   id: string;
@@ -299,8 +323,8 @@ export const api = {
   inbox: () => fetchApi<Inbox>("/notifications"),
   savePreferences: (body: Preferences) =>
     fetchApi<Preferences>("/notifications/preferences", { method: "PUT", body }),
-  getIncidents: async (status: "active" | "paused" | "resolved", offset: number): Promise<IncidentPage> => {
-    return fetchApi<IncidentPage>("/incidents", { params: { status, offset } });
+  getIncidents: async (status: "active" | "paused" | "resolved", offset: number, incidentId?: string): Promise<IncidentPage> => {
+    return fetchApi<IncidentPage>("/incidents", { params: { status, offset, incident_id: incidentId } });
   },
   login: (email: string, password: string) =>
     fetchApi<{ access_token: string }>("/auth/login", {
@@ -338,15 +362,10 @@ export const api = {
   getReliability: async (): Promise<Reliability | undefined> =>
     fetchApi<Reliability>("/events/reliability"),
 
-  searchHistory: (query: string, year: number, service: string) =>
-    fetchApi<HistoryResults>("/events/reports/annual/search", {
+  history: (request: HistoryRequest) =>
+    fetchApi<HistoryReport | HistoryResults>("/events/reports/history", {
       method: "POST",
-      body: JSON.stringify({ query, year, service_id: service || undefined }),
-    }),
-
-  annualReport: (year: number, serviceId: string) =>
-    fetchApi<AnnualReport>("/events/reports/annual", {
-      params: { year, service_id: serviceId || undefined },
+      body: JSON.stringify(request),
     }),
 
   relatedFixes: (id: string) =>

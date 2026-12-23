@@ -717,6 +717,50 @@
         ]
       }
     },
+    "/api/v1/events/reports/history": {
+      "post": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Report History",
+        "operationId": "report_history_api_v1_events_reports_history_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/events/reports/annual/search": {
       "post": {
         "tags": [
@@ -1380,6 +1424,23 @@
                 }
               ],
               "title": "Service Id"
+            }
+          },
+          {
+            "name": "incident_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Incident Id"
             }
           },
           {
@@ -2740,6 +2801,58 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HistoryRequest": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          },
+          "service_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Id"
+          },
+          "intent": {
+            "type": "string",
+            "enum": [
+              "overview",
+              "summary",
+              "incidents",
+              "issues",
+              "search",
+              "fixes"
+            ],
+            "title": "Intent",
+            "default": "overview"
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Query",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "HistoryRequest"
       },
       "HistorySearch": {
         "properties": {

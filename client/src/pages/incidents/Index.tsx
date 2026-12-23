@@ -1,7 +1,7 @@
 import LoadError from "@/components/LoadError";
 import EmptyState from "@/components/EmptyState";
 import { ArrowUpRight, ChevronDown, Siren } from "lucide-react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { routes } from "@/routes/manifest";
 import Loading from "@/components/Loading";
 import PageHeader from "@/components/PageHeader";
@@ -144,6 +144,12 @@ export function Timeline({
 }
 
 export default function Incidents() {
+  const [params] = useSearchParams();
+  const incidentId = params.get("incident_id") || undefined;
+  return <IncidentList key={incidentId} incidentId={incidentId} />;
+}
+
+function IncidentList({ incidentId }: { incidentId?: string }) {
   const [status, setStatus] = useState<"active" | "paused" | "resolved">(
     "active",
   );
@@ -156,7 +162,7 @@ export default function Incidents() {
     let timer: ReturnType<typeof setTimeout>;
     async function load() {
       try {
-        const result = await api.getIncidents(status, offset);
+        const result = await api.getIncidents(status, offset, incidentId);
         if (stopped) return;
         setPage({ ...result, asOf: Date.now() });
         setFailed(false);
@@ -170,7 +176,7 @@ export default function Incidents() {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [status, offset]);
+  }, [status, offset, incidentId]);
 
   function select(next: typeof status, start: number) {
     if (next === status && start === offset) return;
@@ -190,7 +196,9 @@ export default function Incidents() {
             : "Review request impact at opening and track recovery. Updates every minute."
         }
       >
-        <div className="segmented-switcher">
+        {incidentId ? (
+          <Link to={routes.incidents.path} className="button button-outline">All incidents</Link>
+        ) : <div className="segmented-switcher">
           {(["active", "paused", "resolved"] as const).map((tab) => (
             <button
               key={tab}
@@ -207,7 +215,7 @@ export default function Incidents() {
                   : "Resolved"}
             </button>
           ))}
-        </div>
+        </div>}
       </PageHeader>
       {failed && (
         <LoadError title="Couldn’t refresh incidents" detail="Retrying automatically in one minute." />
@@ -215,7 +223,8 @@ export default function Incidents() {
       {!failed && !page && (
         <Loading label="Loading incidents…" variant="rows" />
       )}
-      {page?.items.length === 0 && (
+      {incidentId && page?.items.length === 0 && <p role="status">Incident unavailable.</p>}
+      {!incidentId && page?.items.length === 0 && (
         <section className="card">
           <EmptyState icon={Siren} title={`No ${status} incidents`}>
             <p>
@@ -235,7 +244,7 @@ export default function Incidents() {
         </section>
       )}
       {page?.items.map((item) => (
-        <Timeline key={item.id} item={item} required={page.recovery_checks} asOf={page.asOf} paused={status === "paused"} />
+        <Timeline key={item.id} item={item} required={page.recovery_checks} asOf={page.asOf} paused={item.paused ?? status === "paused"} />
       ))}
       <div className="flex gap-2">
         {offset > 0 && (

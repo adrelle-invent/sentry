@@ -69,6 +69,7 @@ class Settings(BaseSettings):
     ISSUE_EMBEDDING_API_KEY: SecretStr | None = None
 
     ISSUE_AI_MODEL: str | None = None
+    HISTORY_AI_MODEL: str | None = None
     ISSUE_AI_BASE_URL: str = "https://api.openai.com/v1"
     ISSUE_AI_API_KEY: SecretStr | None = None
 

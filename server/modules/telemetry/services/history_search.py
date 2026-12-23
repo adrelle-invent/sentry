@@ -1,4 +1,4 @@
-"""Search issues with recorded occurrences in the selected UTC year."""
+"""Search issues with recorded occurrences in the selected UTC interval."""
 
 import re
 from datetime import UTC, datetime
@@ -34,9 +34,13 @@ def topic(question: str):
 async def search_history(db, query: str, year: int, service_id: UUID | None):
     start = datetime(year, 1, 1, tzinfo=UTC)
     end = start.replace(year=year + 1)
+    return await find_issues(db, query, start, end, service_id)
+
+
+async def find_issues(db, query, start, end, service_id, *, fixes=False):
     scope = dashboard_workspace_id()
     term = topic(query)
-    if not term:
+    if not term and not fixes:
         return {"mode": "keywords", "items": []}
     live = (
         select(Event.id)
@@ -75,7 +79,7 @@ async def search_history(db, query: str, year: int, service_id: UUID | None):
     ]
     namespace = embeddings.space()
     mode = "keywords"
-    if namespace:
+    if namespace and term:
         try:
             async with httpx.AsyncClient(timeout=8) as client:
                 vector = await embeddings.embed(client, term)
@@ -96,11 +100,16 @@ async def search_history(db, query: str, year: int, service_id: UUID | None):
             )
             order.insert(0, case((indexed, distance)).asc().nulls_last())
             mode = "hybrid"
+    if fixes and not term:
+        match = true()
+        mode = "recorded"
+        order = [note.c.created_at.desc(), Issue.id]
     stmt = (
         select(
             Issue.id,
             Issue.title,
             Issue.status,
+            Issue.root_cause,
             Issue.service_id,
             Service.name.label("service"),
             note.c.note,
@@ -116,8 +125,10 @@ async def search_history(db, query: str, year: int, service_id: UUID | None):
             match,
         )
         .order_by(*order)
-        .limit(5)
+        .limit(10)
     )
+    if fixes:
+        stmt = stmt.where(note.c.note.is_not(None))
     if service_id:
         stmt = stmt.where(Issue.service_id == service_id)
     return {

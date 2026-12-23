@@ -5,7 +5,7 @@ import MetricGrid from "@/components/MetricGrid";
 import { compliance } from "@/lib/compliance";
 import Loading from "@/components/Loading";
 import PageHeader from "@/components/PageHeader";
-import AnnualHistory from "./AnnualHistory";
+import History from "./History";
 import { useEffect, useState } from "react";
 import {
   Activity,
@@ -379,7 +379,7 @@ export default function ReportsList() {
       </PageHeader>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="segmented-switcher" role="group" aria-label="Report view">
-          {["Reliability", "Annual history"].map((label, index) => (
+          {["Reliability", "History"].map((label, index) => (
             <button
               key={label}
               className={history === Boolean(index) ? "segmented-tab active" : "segmented-tab"}
@@ -395,12 +395,14 @@ export default function ReportsList() {
             </button>
           ))}
         </div>
-        <div className="min-w-0 w-full sm:w-64">
-          <ServiceFilter />
-        </div>
+        {!history && (
+          <div className="min-w-0 w-full sm:w-64">
+            <ServiceFilter />
+          </div>
+        )}
       </div>
       {history ? (
-        <AnnualHistory service={service} revision={revision} />
+        <History revision={revision} />
       ) : (
         <>
           <div className="card p-4 flex-row flex-wrap items-center gap-3">

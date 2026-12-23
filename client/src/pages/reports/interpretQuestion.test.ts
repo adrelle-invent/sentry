@@ -1,21 +1,33 @@
 import { expect, it } from "vitest";
-import { interpret } from "./interpretQuestion";
+import { interpret, validateRange } from "./interpretQuestion";
 
-const report = {
-  year: 2024, events: 13, requests: 0, failures: 0,
-  success_percent: null, latency_percent: null,
-  opened: 3, recovered: 2, issue_count: 1, occurrences: 13,
-  issues: [{ id: "1", service: "Search", title: "Timeout", status: "resolved", occurrences: 13 }],
-};
+const scope = { start: "2026-11-24", end: "2026-12-23" };
+const services = [{ id: "s", name: "Demo · Checkout", slug: "demo-checkout" }];
+const ask = (q: string) => interpret(q, scope, services, scope.end);
 
-it("answers annual prompts from the scoped report and flags conflicting years", () => {
-  expect(interpret("How many incidents opened in 2024?", report).answer).toContain("3 incidents opened");
-  expect(interpret("Most frequent issues", report).answer).toContain("Timeout");
-  expect(interpret("Summarize reliability", report).answer).toContain("13 occurrences");
-  expect(interpret("How many incidents opened in 2023?", report).answer).toContain("Select");
+it.each([
+  ["in 7 days summarize reliability", "2026-12-17", "2026-12-23", "summary"],
+  ["in 2025, summarize reliablity on january first week", "2025-01-01", "2025-01-07", "summary"],
+  ["Summarize the first week of January 2025", "2025-01-01", "2025-01-07", "summary"],
+  ["Incidents last month", "2026-11-01", "2026-11-30", "incidents"],
+  ["What happened yesterday?", "2026-12-22", "2026-12-22", "summary"],
+  ["Most frequent issues last week", "2026-12-14", "2026-12-20", "issues"],
+  ["Previous fixes in 2024", "2024-01-01", "2024-12-31", "fixes"],
+  ["Summarize 2024-02-29 to 2024-03-02", "2024-02-29", "2024-03-02", "summary"],
+])("interprets %s", (question, start, end, intent) => {
+  expect(ask(question)).toMatchObject({ start, end, intent });
 });
 
-it("keeps issue details in the search while removing the selected year", () => {
-  expect(interpret("How did we fix gateway timeouts in 2024?", report).query)
-    .toBe("How did we fix gateway timeouts");
+it("resolves a service name and keeps issue search terms separate", () => {
+  expect(ask("How reliable was Checkout in Q2 2025?")).toMatchObject({
+    start: "2025-04-01", end: "2025-06-30", service_id: "s", intent: "summary",
+  });
+  expect(ask("Have we seen gateway timeouts this year?").query).toBe("have we seen gateway timeouts");
+});
+
+it("rejects future, reversed and excessive ranges", () => {
+  expect(() => ask("Summarize the last 10 years")).toThrow(/one year/);
+  expect(() => ask("Summarize 2027")).toThrow();
+  expect(() => validateRange("2024-01-01", "2025-01-01", scope.end)).toThrow();
+  expect(() => validateRange("2024-01-02", "2024-01-01", scope.end)).toThrow();
 });

@@ -322,3 +322,84 @@ async def test_history_question_scope_and_provider_fallback(
     assert fallback.json()["mode"] == "keyword_fallback"
     invalid = await client.post(path, json={**body, "query": "   "})
     assert invalid.status_code == 422
+
+
+async def test_history_bounds_are_checked_before_querying(dashboard):
+    client, db, _ = dashboard
+    path = "events/reports/history"
+    for start, end in (
+        ("2024-01-01", "2025-01-01"),
+        ("2024-06-01", "2024-05-30"),
+        ("2024-02-31", "2024-03-01"),
+        ("2099-01-01", "2099-01-07"),
+    ):
+        response = await client.post(path, json={"start": start, "end": end})
+        assert response.status_code == 422
+    db.execute.assert_not_awaited()
+
+
+async def test_history_includes_last_day_and_scopes_service(
+    dashboard, monkeypatch
+):
+    from core.config import settings
+
+    monkeypatch.setattr(settings, "HISTORY_AI_MODEL", None)
+    client, db, result = dashboard
+    result.mappings.return_value.one.return_value = {
+        "requests": 100,
+        "failures": 1,
+        "fast": 90,
+        "issues": [],
+        "daily": [],
+        "incidents": [],
+    }
+    sid = uuid4()
+    body = {
+        "start": "2024-01-01",
+        "end": "2024-12-31",
+        "intent": "summary",
+        "service_id": str(sid),
+    }
+    response = await client.post("events/reports/history", json=body)
+    assert response.status_code == 200
+    assert response.json()["success_percent"] == 99
+    assert response.json()["latency_percent"] == 90
+    assert response.json()["summary"] is None
+    _, params = db.execute.await_args.args
+    assert params["sid"] == sid
+    assert params["end"] == datetime(2025, 1, 1, tzinfo=UTC)
+    assert params["end_day"] == params["end"].date()
+
+
+async def test_history_ai_uses_only_aggregates_and_falls_back(monkeypatch):
+    import httpx
+
+    from modules.telemetry.services import history
+
+    monkeypatch.setattr(history.settings, "HISTORY_AI_MODEL", "example")
+    data = {
+        "intent": "summary",
+        "opened": 3,
+        "recovered": 1,
+        "requests": 100,
+        "failures": 1,
+        "success_percent": 99,
+        "latency_percent": 95,
+        "issue_count": 1,
+        "occurrences": 5,
+        "issues": [{"title": "private text"}],
+    }
+    post = AsyncMock(
+        return_value=httpx.Response(
+            200,
+            request=httpx.Request("POST", "https://example.invalid"),
+            json={
+                "choices": [{"message": {"content": "Three incidents opened."}}]
+            },
+        )
+    )
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    assert await history.summarize_history(data) == "Three incidents opened."
+    assert "private text" not in str(post.await_args.kwargs["json"])
+    post.side_effect = httpx.TimeoutException("unavailable")
+    assert await history.summarize_history(data) is None

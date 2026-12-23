@@ -3,32 +3,39 @@ import { ChartNoAxesColumn } from "lucide-react";
 import type { Report, TrendPoint } from "@/lib/api";
 import { modes, measurement, type Series } from "./trend";
 
-export default function RequestTrend({ report }: { report: Report }) {
+type Point = Pick<TrendPoint, "timestamp" | "requests" | "failures" | "slow_requests">;
+
+export default function RequestTrend({ report }: { report: {
+  trend: Point[];
+  period: Report["period"] | "daily" | "monthly";
+  objectives?: Report["objectives"];
+} }) {
   const { trend: points, objectives } = report;
   const hourly = report.period === "24h";
   const [mode, setMode] = useState<Series>("Requests");
   const [focus, setFocus] = useState<number | null>(null);
-  const target = mode === "Success" ? objectives.success_percent
+  const percentage = mode === "Success" || mode === "Latency";
+  const target = !objectives ? null : mode === "Success" ? objectives.success_percent
     : mode === "Latency" ? objectives.latency_percent : null;
   const values = points.map((point) => measurement(point, mode));
   const observed = values.filter((v): v is number => v !== null);
-  const peak = target === null ? Math.max(0, ...observed) : 100;
-  const floor = target === null ? 0 : Math.max(0, 100 - 1.2 * (100 - Math.min(target, ...observed)));
+  const peak = percentage ? 100 : Math.max(0, ...observed);
+  const floor = percentage ? Math.max(0, 100 - 1.2 * (100 - Math.min(target ?? 99, ...observed))) : 0;
   const position = (value: number) => 100 * (value - floor) / (peak - floor || 1);
   const index = focus !== null && focus < points.length ? focus
-    : values.indexOf(target === null ? Math.max(...observed) : Math.min(...observed));
+    : values.indexOf(percentage ? Math.min(...observed) : Math.max(...observed));
   const active = points[index];
-  const time = (p: TrendPoint) =>
+  const time = (p: Point) =>
     new Date(p.timestamp).toLocaleString(
       undefined,
-      hourly
+      report.period === "monthly" ? { month: "short", year: "2-digit", timeZone: "UTC" } : hourly
         ? { hour: "2-digit", minute: "2-digit", hour12: false }
-        : { month: "short", day: "numeric" },
+        : { month: "short", day: "numeric", timeZone: objectives ? undefined : "UTC" },
     );
   const format = (v: number | null) =>
     v === null
       ? "No data"
-      : target !== null
+      : percentage
         ? v.toFixed(3) + "%"
         : v.toLocaleString();
   return (
@@ -37,7 +44,7 @@ export default function RequestTrend({ report }: { report: Report }) {
         <div className="flex items-center gap-2">
           <ChartNoAxesColumn className="text-primary" size={18} />
           <h2 className="card-title">
-            Request trends · {hourly ? "Hourly" : "Daily"}
+            Request trends · {hourly ? "Hourly" : report.period === "monthly" ? "Monthly" : "Daily"}
           </h2>
         </div>
         <div className="flex flex-wrap gap-1">
@@ -60,7 +67,7 @@ export default function RequestTrend({ report }: { report: Report }) {
               {mode === "Requests" && "Eligible HTTP requests"}
               {mode === "Failures" && "HTTP 5xx responses"}
               {mode === "Success" && "Successful requests"}
-              {mode === "Latency" && `Requests within ${objectives.latency_ms} ms`}
+              {mode === "Latency" && `Requests within ${objectives?.latency_ms ?? 500} ms`}
               {target !== null && ` · Dashed line at ${target}% target`}
             </span>
             {active && (
@@ -92,7 +99,7 @@ export default function RequestTrend({ report }: { report: Report }) {
                 )}
                 {points.map((p, i) => {
                   const value = values[i];
-                  const label = `${new Date(p.timestamp).toLocaleString()} · ${mode} · ${format(value)}`;
+                  const label = `${objectives ? new Date(p.timestamp).toLocaleString() : time(p) + " UTC"} · ${mode} · ${format(value)}`;
                   return (
                     <button
                       key={p.timestamp}
@@ -117,12 +124,12 @@ export default function RequestTrend({ report }: { report: Report }) {
                 })}
               </div>
               <div className="flex justify-between gap-2 mt-2 text-xs text-neutral-foreground tabular-nums">
-                {[
+                {Array.from(new Set([
                   0,
                   Math.floor(points.length / 3),
                   Math.floor((2 * points.length) / 3),
                   points.length - 1,
-                ].map((i) => (
+                ])).map((i) => (
                   <span key={i}>{time(points[i])}</span>
                 ))}
               </div>

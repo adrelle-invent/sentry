@@ -73,10 +73,11 @@ async def list_incidents(
     db: SessionDep,
     status: Literal["active", "paused", "resolved"] = "active",
     service_id: UUID | None = None,
+    incident_id: UUID | None = None,
     offset: int = Query(0, ge=0),
 ):
     query = (
-        select(Incident, Service.name, Service.environment)
+        select(Incident, Service.name, Service.environment, Service.status)
         .join(Service, Service.id == Incident.service_id)
         .where(
             Incident.workspace_id == dashboard_workspace_id(),
@@ -85,7 +86,9 @@ async def list_incidents(
     )
     if service_id:
         query = query.where(Incident.service_id == service_id)
-    if status != "resolved":
+    if incident_id:
+        query = query.where(Incident.id == incident_id)
+    elif status != "resolved":
         expected = (
             ServiceStatus.active
             if status == "active"
@@ -101,7 +104,7 @@ async def list_incidents(
     rows = (
         await db.execute(query.order_by(Incident.id).offset(offset).limit(51))
     ).all()
-    related = await opening_issues(db, [i.id for i, _, _ in rows[:50]])
+    related = await opening_issues(db, [row[0].id for row in rows[:50]])
     return {
         "has_more": len(rows) > 50,
         "recovery_checks": HEALTHY_CHECKS,
@@ -111,6 +114,8 @@ async def list_incidents(
                 "service_id": i.service_id,
                 "service": name,
                 "environment": env,
+                "paused": service_status != ServiceStatus.active
+                and i.resolved_at is None,
                 "objective": i.objective,
                 "target": float(i.target),
                 "severity": i.severity,
@@ -120,6 +125,6 @@ async def list_incidents(
                 "timeline": i.timeline,
                 "related_issues": related.get(i.id, []),
             }
-            for i, name, env in rows[:50]
+            for i, name, env, service_status in rows[:50]
         ],
     }

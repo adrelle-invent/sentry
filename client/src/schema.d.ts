@@ -264,6 +264,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/events/reports/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report History */
+        post: operations["report_history_api_v1_events_reports_history_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events/reports/annual/search": {
         parameters: {
             query?: never;
@@ -882,6 +899,32 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HistoryRequest */
+        HistoryRequest: {
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Service Id */
+            service_id?: string | null;
+            /**
+             * Intent
+             * @default overview
+             * @enum {string}
+             */
+            intent: "overview" | "summary" | "incidents" | "issues" | "search" | "fixes";
+            /**
+             * Query
+             * @default
+             */
+            query: string;
         };
         /** HistorySearch */
         HistorySearch: {
@@ -1669,6 +1712,39 @@ export interface operations {
             };
         };
     };
+    report_history_api_v1_events_reports_history_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     annual_search_api_v1_events_reports_annual_search_post: {
         parameters: {
             query?: never;
@@ -1992,6 +2068,7 @@ export interface operations {
             query?: {
                 status?: "active" | "paused" | "resolved";
                 service_id?: string | null;
+                incident_id?: string | null;
                 offset?: number;
             };
             header?: never;
