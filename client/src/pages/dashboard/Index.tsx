@@ -1,3 +1,4 @@
+import LoadError from "@/components/LoadError";
 import Loading from "@/components/Loading";
 import ServiceObjectives, { DashboardMetrics } from "@/components/ServiceObjectives";
 import { useEffect, useState } from "react";
@@ -150,10 +151,10 @@ export default function Dashboard() {
         </button>
       </PageHeader>
       {failed && (
-        <p className="card-well text-danger" role="alert">
-          Could not load dashboard data.{" "}
-          {snapshot && "Showing the last successful update."} Refresh to retry.
-        </p>
+        <LoadError
+          title="Couldn’t refresh the dashboard"
+          detail={snapshot ? "Showing the last successful update. Refresh to retry." : "Refresh to retry."}
+        />
       )}
       {!snapshot && busy && (
         <Loading label="Loading dashboard…" variant="overview" />

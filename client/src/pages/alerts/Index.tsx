@@ -1,3 +1,4 @@
+import LoadError from "@/components/LoadError";
 import EmptyState from "@/components/EmptyState";
 import Loading from "@/components/Loading";
 import { useEffect, useState } from "react";
@@ -53,9 +54,7 @@ export default function AlertsList() {
         </header>
         <div className="card-content divide-y divide-border">
           {failed && (
-            <p className="form-error" role="alert">
-              Unable to refresh delivery history.
-            </p>
+            <LoadError title="Couldn’t refresh delivery history" detail="Use Refresh to try again." />
           )}
           {!failed && !alerts && <Loading label="Loading delivery history…" variant="inline" />}
           {!failed && alerts?.length === 0 && (

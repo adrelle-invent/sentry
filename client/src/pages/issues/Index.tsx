@@ -1,3 +1,4 @@
+import LoadError from "@/components/LoadError";
 import MetricGrid from "@/components/MetricGrid";
 import ServiceFilter from "@/components/ServiceFilter";
 import EmptyState from "@/components/EmptyState";
@@ -405,9 +406,7 @@ export default function IssuesList() {
       </div>
 
       {loadError && (
-        <p role="alert" className="form-error">
-          {loadError}
-        </p>
+        <LoadError title="Couldn’t load issues" detail={loadError} retry={handleRefresh} busy={refreshing} />
       )}
       {undo && (
         <UndoNotice

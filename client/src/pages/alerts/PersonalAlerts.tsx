@@ -1,3 +1,4 @@
+import LoadError from "@/components/LoadError";
 import EmptyState from "@/components/EmptyState";
 import { Bell } from "lucide-react";
 import Loading from "@/components/Loading";
@@ -101,7 +102,7 @@ export default function PersonalAlerts() {
           <p className="card-description">Latest 50 notifications · Updates every 30 seconds</p>
         </header>
         <div className="card-content divide-y divide-border">
-          {failed && <p role="alert">Could not refresh alerts. Retrying in 30 seconds.</p>}
+          {failed && <LoadError title="Couldn’t refresh alerts" detail="Retrying automatically in 30 seconds." />}
           {!inbox && !failed && <Loading label="Loading alerts…" variant="inline" />}
           {inbox?.items.length === 0 && <EmptyState icon={Bell} title="No personal alerts yet">Choose which incident and regression updates to receive in your preferences.</EmptyState>}
           {inbox?.items.map((item) => (

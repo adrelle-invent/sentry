@@ -1,3 +1,4 @@
+import LoadError from "@/components/LoadError";
 import Account from "./Account";
 import PasswordInput from "@/components/PasswordInput";
 import Loading from "@/components/Loading";
@@ -416,6 +417,7 @@ function WorkspaceSettings() {
   const [busy, setBusy] = useState(false);
   const [secret, setSecret] = useState("");
   const [copied, setCopied] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let current = true;
     async function load() {
@@ -438,7 +440,7 @@ function WorkspaceSettings() {
     return () => {
       current = false;
     };
-  }, []);
+  }, [attempt]);
   function close() {
     setAction(null);
     setError("");
@@ -547,17 +549,14 @@ function WorkspaceSettings() {
     return <Loading variant="page" label="Loading workspace…" />;
   if (!workspace)
     return (
-      <p role="alert" className="card-well">
-        {error}
-        {error && (
-          <button
-            className="button button-outline ml-3"
-            onClick={() => window.location.reload()}
-          >
-            Retry
-          </button>
-        )}
-      </p>
+      <LoadError
+        title="Couldn’t load workspace settings"
+        detail="You can still access your personal settings under My account."
+        retry={() => {
+          setError("");
+          setAttempt((n) => n + 1);
+        }}
+      />
     );
   const name =
     action?.kind === "user" ? action.item?.email : action?.item?.name;

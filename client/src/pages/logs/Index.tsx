@@ -1,3 +1,4 @@
+import LoadError from "@/components/LoadError";
 import EmptyState from "@/components/EmptyState";
 import Loading from "@/components/Loading";
 import PageHeader from "@/components/PageHeader";
@@ -170,9 +171,9 @@ export default function LogsExplorer() {
           {loading ? (
             <div className="px-5"><Loading label="Loading events…" variant="inline" /></div>
           ) : failed ? (
-            <p role="alert" className="p-6">
-              Couldn’t load events. Refresh to try again.
-            </p>
+            <div className="p-4">
+              <LoadError title="Couldn’t load events" retry={loadLogs} />
+            </div>
           ) : filteredLogs.length > 0 ? (
             <div className="table-container border-0 rounded-none">
               <table className="table table-hover table-striped max-md:block max-md:min-w-0">

@@ -467,3 +467,19 @@ test.describe("session recovery", () => {
     expect(navigations).toEqual([]);
   });
 });
+
+test.describe("workspace recovery", () => {
+  test.use({ signedIn: true });
+  test("retries settings in place and keeps account navigation available", async ({ page }) => {
+    await page.route("**/api/v1/workspace", (route) => route.fulfill({ status: 503, json: {} }));
+    await page.goto("/settings");
+    await expect(page.getByRole("alert")).toContainText("load workspace settings");
+    await expect(page.getByRole("button", { name: "My account" })).toBeEnabled();
+    await page.unroute("**/api/v1/workspace");
+    const navigations: string[] = [];
+    page.on("framenavigated", (frame) => navigations.push(frame.url()));
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(page.getByRole("button", { name: "Edit Olivia Lee" })).toBeVisible();
+    expect(navigations).toEqual([]);
+  });
+});

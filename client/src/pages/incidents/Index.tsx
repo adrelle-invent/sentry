@@ -1,3 +1,4 @@
+import LoadError from "@/components/LoadError";
 import EmptyState from "@/components/EmptyState";
 import { ArrowUpRight, ChevronDown, Siren } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
@@ -209,7 +210,7 @@ export default function Incidents() {
         </div>
       </PageHeader>
       {failed && (
-        <p role="alert">Unable to refresh incidents. Retrying in one minute.</p>
+        <LoadError title="Couldn’t refresh incidents" detail="Retrying automatically in one minute." />
       )}
       {!failed && !page && (
         <Loading label="Loading incidents…" variant="rows" />

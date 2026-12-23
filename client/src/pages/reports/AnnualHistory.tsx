@@ -1,3 +1,4 @@
+import LoadError from "@/components/LoadError";
 import { useSearchParams } from "react-router-dom";
 import HistoryQuestion from "./HistoryQuestion";
 import Loading from "@/components/Loading";
@@ -64,7 +65,7 @@ function YearResult({ year, service }: { year: number; service: string }) {
     });
     return () => { active = false; };
   }, [year, service]);
-  if (failed) return <p role="alert">Unable to load annual history. Refresh to retry.</p>;
+  if (failed) return <LoadError title="Couldn’t load annual history" detail="Use Refresh to retry with the same year and service." />;
   if (!data) return <Loading label="Loading year…" variant="inline" />;
   return (
     <>

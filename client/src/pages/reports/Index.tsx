@@ -1,3 +1,4 @@
+import LoadError from "@/components/LoadError";
 import ServiceFilter from "@/components/ServiceFilter";
 import { useSearchParams } from "react-router-dom";
 import MetricGrid from "@/components/MetricGrid";
@@ -451,9 +452,11 @@ export default function ReportsList() {
           ) : report ? (
             <Summary report={report} />
           ) : (
-            <p className="form-error" role="alert">
-              {result?.error}
-            </p>
+            <LoadError
+              title="Couldn’t load the reliability report"
+              detail={result?.error}
+              retry={() => setRevision((x) => x + 1)}
+            />
           )}
         </>
       )}
