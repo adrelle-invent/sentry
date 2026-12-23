@@ -19,6 +19,12 @@
         document.documentElement.classList.toggle("dark", theme ? theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
       } catch { /* Storage can be unavailable in private browsing. */ }
     </script>
+
+    <style>
+        .bug {
+            border: 1px solid red !important
+        }
+    </style>
   </head>
   <body>
     <div id="root"></div>
