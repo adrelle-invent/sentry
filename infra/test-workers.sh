@@ -26,6 +26,12 @@ run_api() {
     "$image" "$@"
 }
 sql(){ docker exec "$db" psql -XAtq -v ON_ERROR_STOP=1 -U postgres -c "$1"; }
+if [[ ${TEST_HISTORY:-0} == 1 ]]; then
+    if ! run_api env PYTHONPATH="${HISTORY_PYTHONPATH:-}" python -c 'import boto3, pyarrow'; then
+        echo "History dependencies unavailable in $image. Build with --build-arg WITH_ARCHIVE=true and set API_IMAGE to that image." >&2
+        exit 1
+    fi
+fi
 # Exercise the legacy JSON migration in both directions before seeding the pipeline.
 run_api alembic upgrade a6c1a23ae04b
 sql "INSERT INTO workspaces (slug,name) VALUES ('legacy','Legacy'),('other','Other');

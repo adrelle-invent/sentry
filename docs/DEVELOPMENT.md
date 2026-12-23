@@ -87,4 +87,6 @@ Run commands from the repository root after installing host dependencies.
 | Workers, migrations and restore | Run the [disposable integration suite](DEPLOYMENT-RUNBOOK.md#verify-a-release-locally) |
 | Throughput and crash recovery | Pick a [benchmark scenario](TELEMETRY-BENCHMARK.md) |
 
-The archive extra includes the dependencies for the optional Parquet and S3 adapter tests. The browser suite uses mocked API responses. Use the integration suite to exercise real PostgreSQL and Redis.
+The browser suite uses mocked API responses. It checks inbox updates, polling during a stream outage and automatic loading of older issue activity. The disposable integration suite checks real Redis signals and PostgreSQL pagination, including the boundary after five changes.
+
+Host tests use the `archive` extra for Parquet and S3 adapters. For Docker tests with `TEST_HISTORY=1`, build the [archive-enabled test image](DEPLOYMENT-RUNBOOK.md#verify-a-release-locally) and pass its tag as `API_IMAGE`. Installing the extra on the host leaves the Docker image unchanged.
