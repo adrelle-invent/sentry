@@ -88,6 +88,7 @@ function ServiceRow({
         </div>
       </div>
       <span
+        title={status === "No data" ? "No eligible requests received in the last 30 days." : undefined}
         className={`badge self-start lg:self-center justify-self-end max-lg:row-start-1 max-lg:col-start-2 lg:w-28 justify-center ${status === "Below target" ? "badge-danger" : status === "On target" ? "badge-success" : "badge-neutral"}`}
       >
         {status}
@@ -143,7 +144,6 @@ export function DashboardMetrics({
 export default function ServiceObjectives({ report }: { report: DashboardOverview }) {
   const user = useSession();
   const { services, current } = report;
-  const missing = services.some((s) => compliance(s.current) === "No data");
   return (
     <section className="card">
       <header className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b">
@@ -203,12 +203,6 @@ export default function ServiceObjectives({ report }: { report: DashboardOvervie
                 />
               ))}
           </div>
-          {missing && (
-            <p className="text-sm px-5 py-3 border-t text-neutral-foreground">
-              Services need eligible HTTP request completions before SLOs can
-              be evaluated.
-            </p>
-          )}
         </>
       )}
     </section>
