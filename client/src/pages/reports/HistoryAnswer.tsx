@@ -1,4 +1,4 @@
-import { Activity, Clock3, Siren, Target } from "lucide-react";
+import { Activity, ArrowUpRight, Clock3, Siren, Target } from "lucide-react";
 import { Link } from "react-router-dom";
 import MetricGrid from "@/components/MetricGrid";
 import type { HistoryReport, HistoryResults } from "@/lib/api";
@@ -30,34 +30,129 @@ function Performance({ data }: { data: HistoryReport }) {
 }
 
 function Findings({ data }: { data: HistoryResults }) {
+  const fixes = data.intent === "fixes";
   return (
-    <section className="card gap-3 p-5 text-sm">
-      <h2 className="card-title">{data.intent === "fixes" ? "Recorded fixes" : "Matching issues"}</h2>
+    <section className="space-y-3 text-sm">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="card-title">{fixes ? "Recorded fixes" : "Matching issues"}</h2>
+        {data.mode !== "recorded" && (
+          <span className="text-xs text-neutral-foreground">
+            {data.mode === "hybrid" ? "Keyword and semantic search"
+              : data.mode === "keyword_fallback" ? "Semantic search unavailable. Showing keyword matches."
+                : "Keyword search"}
+          </span>
+        )}
+      </header>
       <p className="card-description" role="status">
-        {data.items.length ? "These issues occurred during the selected period. Each fix is the latest recorded resolution." :
-          "No matching issues found. Try different keywords or change the dates."}
+        {data.items.length ? "Issues occurred in this period. The latest recorded fix may be outside it."
+          : fixes ? "No recorded fixes matched. Try a different service or date range."
+            : "No matching issues found. Try different keywords or dates."}
       </p>
-      {data.mode !== "recorded" && (
-        <p className="text-xs text-neutral-foreground">
-          {data.mode === "hybrid" ? "Keyword and semantic search"
-            : data.mode === "keyword_fallback" ? "Semantic search unavailable. Showing keyword matches."
-            : "Keyword search · Semantic search is disabled"}
-        </p>
-      )}
-      {data.items.map((item) => (
-        <article key={item.id} className="space-y-2 border-t pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Link className="font-medium underline underline-offset-4" to={issueLink(item)}>
-              {item.service} · {item.title}
-            </Link>
-            <span className="badge badge-neutral">{item.status}</span>
+      <div className="grid gap-4 lg:grid-cols-2">
+        {data.items.map(item => (
+          <article key={item.id} className="card min-w-0 gap-3 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate text-xs text-neutral-foreground">{item.service}</span>
+              <span className="badge badge-neutral">{item.status}</span>
+            </div>
+            <h3>
+              <Link className="break-words font-medium hover:underline" to={issueLink(item)}>
+                {item.title} <ArrowUpRight className="inline" size={14} aria-hidden="true" />
+              </Link>
+            </h3>
+            {!fixes && item.root_cause && <p className="break-words"><strong>Root cause</strong> · {item.root_cause}</p>}
+            {item.note && item.created_at ? (
+              <div className="rounded-md bg-muted/60 p-3">
+                <p className="mb-1 text-xs font-medium text-neutral-foreground">Resolution · {item.created_at.slice(0, 10)}</p>
+                <p className="whitespace-pre-wrap break-words">{item.note}</p>
+              </div>
+            ) : <p className="text-neutral-foreground">No recorded fix.</p>}
+            {fixes && item.root_cause && (
+              <details><summary className="cursor-pointer font-medium">Root cause</summary>
+                <p className="mt-2 break-words">{item.root_cause}</p>
+              </details>
+            )}
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function IssueDistribution({ data }: { data: HistoryReport }) {
+  const top = data.issues.slice(0, 4);
+  const other = data.occurrences - top.reduce((sum, item) => sum + item.occurrences, 0);
+  const rows = top.map(item => ({
+    id: item.id, label: item.service + " · " + item.title, value: item.occurrences,
+  }));
+  if (other > 0) rows.push({ id: "other", label: "Other issues", value: other });
+  return (
+    <section className="card min-w-0 gap-3 p-4">
+      <header>
+        <h2 className="card-title">Share of issue occurrences</h2>
+        <p className="card-description">{count(data.issue_count)} {data.issue_count === 1 ? "issue" : "distinct issues"} · {count(data.occurrences)} occurrences</p>
+      </header>
+      {rows.map(row => {
+        const share = 100 * row.value / data.occurrences;
+        return (
+          <div key={row.id}>
+            <div className="flex justify-between gap-3 text-xs">
+              <span className="truncate" title={row.label}>{row.label}</span>
+              <span className="shrink-0 tabular-nums">{count(row.value)} · {share.toFixed(1)}%</span>
+            </div>
+            <div className="mt-1.5 h-1.5 rounded-full bg-muted" aria-hidden="true">
+              <div className={`h-full rounded-full ${row.id === "other" ? "bg-neutral-foreground" : "bg-primary"}`}
+                style={{ width: share + "%" }} />
+            </div>
           </div>
-          {item.root_cause && <p className="break-words"><strong>Root cause</strong> · {item.root_cause}</p>}
-          {item.note && item.created_at ? (
-            <p className="break-words"><strong>Resolution · {item.created_at.slice(0, 10)}</strong> — {item.note}</p>
-          ) : <p className="text-neutral-foreground">No recorded fix.</p>}
-        </article>
-      ))}
+        );
+      })}
+    </section>
+  );
+}
+
+function Issues({ data }: { data: HistoryReport }) {
+  return (
+    <section className="card min-w-0 gap-0">
+      <h2 className="card-title border-b px-4 py-3">Most frequent issues</h2>
+      <div className="divide-y divide-border">
+        {data.issues.map(item => (
+          <Link key={item.id} to={issueLink(item)} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted">
+            <div className="min-w-0">
+              <p className="line-clamp-2 break-words text-sm font-medium">{item.title}</p>
+              <p className="truncate text-xs text-neutral-foreground">{item.service} · {item.status}</p>
+            </div>
+            <span className="text-right text-sm tabular-nums">{count(item.occurrences)}
+              <span className="block text-xs text-neutral-foreground">occurrences</span>
+            </span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Incidents({ data }: { data: HistoryReport }) {
+  return (
+    <section className="card min-w-0 gap-0">
+      <h2 className="card-title border-b px-4 py-3">Recent incident transitions</h2>
+      <div className="divide-y divide-border">
+        {data.incidents.map(item => (
+          <Link key={item.id} className="flex items-start gap-3 px-4 py-3 hover:bg-muted"
+            to={routes.incidents.path + "?incident_id=" + item.id + "#" + item.id}>
+            <div className="min-w-0 flex-1">
+              <p className="break-words text-sm font-medium">
+                {item.service} · {item.objective === "latency" ? "Latency degradation" : "Elevated failure rate"}
+              </p>
+              <p className="text-xs text-neutral-foreground">
+                <span className="inline-block">Opened {item.opened_at.slice(0, 10)}</span>
+                {item.resolved_at && <> · <span className="inline-block">Recovered {item.resolved_at.slice(0, 10)}</span></>}
+              </p>
+            </div>
+            <span className={"badge " + (item.severity === "critical" ? "badge-danger" : "badge-warning")}>{item.severity}</span>
+          </Link>
+        ))}
+      </div>
     </section>
   );
 }
@@ -88,15 +183,18 @@ export default function HistoryAnswer({ data }: { data: HistoryReport | HistoryR
   if ("items" in data) return <Findings data={data} />;
   const prior = data.previous;
   const showTraffic = data.intent === "summary" || data.intent === "overview";
-  const noData = !data.requests && !data.occurrences && !data.opened && !data.recovered;
+  const traffic = showTraffic && data.requests > 0 && data.start !== data.end;
+  const issues = data.intent !== "incidents" && data.issues.length > 0;
+  const incidents = data.intent !== "issues" && data.incidents.length > 0;
+  const noData = showTraffic && !data.events && !data.requests && !data.occurrences && !data.opened && !data.recovered;
   const title = { overview: "Historical overview", summary: "Reliability summary",
     incidents: "Incident history", issues: "Recurring issues" }[data.intent];
   return (
     <>
-      <section className="card gap-2 p-5">
+      <section className="card gap-2 border-l-4 border-l-primary p-4">
         <h2 className="card-title">{title}</h2>
         {data.summary && <span className="text-xs text-neutral-foreground">AI-generated summary</span>}
-        <p className="text-sm leading-relaxed" role="status">
+        <p className="break-words text-sm leading-relaxed" role="status">
           {noData ? "No matching telemetry or incidents for this selection. Try another service or date range." : answer(data)}
         </p>
       </section>
@@ -104,39 +202,19 @@ export default function HistoryAnswer({ data }: { data: HistoryReport | HistoryR
         <MetricGrid cards={[
           { label: "Eligible requests", value: count(data.requests), icon: Activity },
           { label: "Request success", value: percent(data.success_percent), icon: Target,
-            detail: prior ? comparison(data.success_percent, 100 * (prior.requests - prior.failures) / prior.requests) : undefined },
+            detail: prior?.requests ? comparison(data.success_percent, 100 * (prior.requests - prior.failures) / prior.requests) : undefined },
           { label: "Within 500 ms", value: percent(data.latency_percent), icon: Clock3,
-            detail: prior ? comparison(data.latency_percent, 100 * prior.fast / prior.requests) : undefined },
-          { label: "Incidents opened", value: count(data.opened), detail: count(data.recovered) + " recoveries", icon: Siren },
+            detail: prior?.requests ? comparison(data.latency_percent, 100 * prior.fast / prior.requests) : undefined },
+          { label: "Incidents opened", value: count(data.opened), detail: count(data.recovered) + (data.recovered === 1 ? " recovery" : " recoveries"), icon: Siren },
         ]} />
       )}
-      {showTraffic && data.requests > 0 && data.start !== data.end && <Performance data={data} />}
-      {data.intent !== "issues" && data.incidents.length > 0 && (
-        <section className="card gap-3 p-5">
-          <h2 className="card-title">Recent incident transitions</h2>
-          {data.incidents.map((incident) => (
-            <Link key={incident.id} className="flex flex-wrap justify-between gap-2 border-t pt-3 text-sm hover:underline"
-              to={routes.incidents.path + "?incident_id=" + incident.id + "#" + incident.id}>
-              <span className="font-medium">{incident.service} · {incident.objective === "latency" ? "Latency degradation" : "Elevated failure rate"}</span>
-              <span className="text-neutral-foreground">
-                {incident.severity} · Opened {incident.opened_at.slice(0, 10)}
-                {incident.resolved_at && " · Recovered " + incident.resolved_at.slice(0, 10)}
-              </span>
-            </Link>
-          ))}
-        </section>
-      )}
-      {data.issues.length > 0 && (
-        <section className="card gap-3 p-5">
-          <h2 className="card-title">Most frequent issues</h2>
-          <p className="card-description">{count(data.issue_count)} distinct issues · {count(data.occurrences)} occurrences</p>
-          {data.issues.map((item) => (
-            <Link key={item.id} to={issueLink(item)} className="flex flex-wrap justify-between gap-2 border-t pt-3 text-sm hover:underline">
-              <span className="font-medium break-words">{item.service} · {item.title}</span>
-              <span className="text-neutral-foreground">{item.status} · {count(item.occurrences)} occurrences</span>
-            </Link>
-          ))}
-        </section>
+      {(traffic || issues || incidents) && (
+        <div className="grid items-start gap-4 lg:grid-cols-2 lg:[&>:last-child:nth-child(odd)]:col-span-2">
+          {traffic && <Performance data={data} />}
+          {issues && data.occurrences > 0 && <IssueDistribution data={data} />}
+          {incidents && <Incidents data={data} />}
+          {issues && <Issues data={data} />}
+        </div>
       )}
     </>
   );
