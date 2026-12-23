@@ -8,16 +8,10 @@ export default function AppLogo({
     <Link
       to={routes.home.path}
       aria-label="AD. Sentry home"
-      className="inline-flex shrink-0 items-center gap-2 text-lg font-semibold tracking-tight"
+      className="text-lg font-bold tracking-tighter text-foreground"
     >
-      <img
-        src={import.meta.env.BASE_URL + "brand/logo.jpg"}
-        className="rounded-md"
-        width="32"
-        height="32"
-        alt=""
-      />
-      {!compact && "Sentry"}
+      AD<span className="text-primary">.</span>
+      {!compact && <span className="ml-1">Sentry</span>}
     </Link>
   );
 }
