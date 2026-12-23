@@ -143,7 +143,15 @@ The auditor groups error and fatal events by workspace, service and fingerprint.
 | Reopen | An administrator can reopen a resolved issue later. |
 | Automatic regression | Five distinct occurrences after resolution within ten minutes reopen the issue. Late arrivals use event time. |
 
-Read `GET /api/v1/issues/{issue_id}/activity` for the current version, permissions and latest 50 entries. Pass the oldest displayed version as `before` to page backward. POST to the same path with the current version and action. On 409, reload before retrying.
+`GET /api/v1/issues/{issue_id}/activity` returns the current issue version, permissions and up to five changes, newest first. While `has_more` is true, pass the oldest returned version as `before` to fetch the next page. The cursor is exclusive. The console fetches older entries automatically when the timeline has room or you scroll near the bottom.
+
+POST to the same path with the current issue version and action. On 409, reload before retrying. The issue version stays the same across pages unless someone changes the issue.
+
+### Issue analysis
+
+**Observed behavior** uses the occurrence count and available evidence from the latest sample. Treat the possible root cause, impact and recommendations as hypotheses to check against traces and resolution notes. Analysis does not affect SLO decisions.
+
+Set `ISSUE_AI_MODEL` on both the issue auditor and the outbox worker. The auditor queues analysis when it creates an issue or the lifetime count first reaches ten. The outbox worker calls the configured `ISSUE_AI_BASE_URL` with the model and optional `ISSUE_AI_API_KEY`. Review the data before enabling this feature. The provider receives the issue title, endpoint without its query string, method, severity and occurrence count. The title can contain text from the original log.
 
 ### Related fixes
 
@@ -204,8 +212,6 @@ Configure `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_FROM` and any required c
 New fatal issues, regressions and the first crossing of ten occurrences also generate shared alerts. The default channel logs them. Delivery retries after 5, 10, 20 and 40 seconds. Inspect failed jobs after the fifth attempt.
 
 Published rows include inbox and shared alert history. Set `OUTBOX_RETENTION_DAYS` only if their expiry is intended. Unset it to retain history. Pending, processing and failed jobs remain.
-
-Optional issue analysis sends title, endpoint, method, severity and occurrence count to the configured provider. Review sensitive fields before setting `ISSUE_AI_MODEL`, `ISSUE_AI_BASE_URL` and `ISSUE_AI_API_KEY` on the worker. Analysis does not control SLO decisions.
 
 ## History and verified expiry
 

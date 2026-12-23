@@ -148,6 +148,14 @@ async def main():
         ).status_code == 200
         restored = await client.post(path, json=dict(undo, version=7))
         assert restored.json()["is_regression"]
+        latest = restored.json()
+        assert latest["has_more"]
+        versions = [item["version"] for item in latest["items"]]
+        assert versions == [8, 7, 6, 5, 4]
+        older = (await client.get(path, params={"before": versions[-1]})).json()
+        assert older["version"] == latest["version"]
+        assert not older["has_more"]
+        assert [item["version"] for item in older["items"]] == [3, 2, 1]
         print(
             "PASS: stale, sparse, duplicate and late arrivals, single regression alert"
         )
