@@ -32,8 +32,9 @@ export interface TrendPoint {
   info_count: number;
   warning_count: number;
   fatal_count?: number;
-  requests?: number;
-  failures?: number;
+  requests: number;
+  failures: number;
+  slow_requests: number;
   error_count: number;
   total_count: number;
 }
@@ -114,6 +115,9 @@ export interface Measurements {
   latency_met: boolean | null;
   budget_used_percent: number | null;
   failures_allowed: number | null;
+  slow_requests: number;
+  slow_requests_allowed: number | null;
+  latency_budget_used_percent: number | null;
   p50_ms: number | null;
   p95_ms: number | null;
   p99_ms: number | null;

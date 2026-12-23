@@ -15,7 +15,7 @@ import {
   Target,
 } from "lucide-react";
 import BudgetBurn from "./BudgetBurn";
-import EventTrend from "@/components/EventTrend";
+import RequestTrend from "./RequestTrend";
 import {
   api,
   type Measurements,
@@ -74,7 +74,10 @@ function exportCsv(report: Report) {
       "P95 upper ms",
       "P99 upper ms",
       "Allowed failures",
-      "Budget used %",
+      "Success budget used %",
+      "Slow requests",
+      "Allowed slow requests",
+      "Latency budget used %",
       "Standing",
     ],
     ...report.services.map(
@@ -98,6 +101,9 @@ function exportCsv(report: Report) {
         ),
         m.failures_allowed,
         m.budget_used_percent,
+        m.slow_requests,
+        m.slow_requests_allowed,
+        m.latency_budget_used_percent,
         grade(m).label,
       ],
     ),
@@ -156,7 +162,7 @@ function Summary({ report }: { report: Report }) {
             : "text-warning",
     },
     {
-      label: "Error budget used",
+      label: "Success budget used",
       icon: Gauge,
       value:
         m.budget_used_percent === null
@@ -175,6 +181,7 @@ function Summary({ report }: { report: Report }) {
   return (
     <>
       <MetricGrid cards={cards} />
+      <RequestTrend report={report} />
       <section className="card">
         <div className="card-header">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -216,7 +223,8 @@ function Summary({ report }: { report: Report }) {
                     <th>Success</th>
                     <th>≤{o.latency_ms} ms</th>
                     <th>P95</th>
-                    <th>Budget used</th>
+                    <th>Success budget used</th>
+                    <th>Latency budget used</th>
                     <th>Status</th>
                   </tr>
                 </thead>
@@ -263,6 +271,21 @@ function Summary({ report }: { report: Report }) {
                           {c.budget_used_percent === null
                             ? "—"
                             : c.budget_used_percent.toFixed(1) + "%"}
+                          {c.failures_allowed !== null && (
+                            <div className="text-xs text-neutral-foreground">
+                              {count(c.failures)} failed · {count(c.failures_allowed)} allowed
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          {c.latency_budget_used_percent == null
+                            ? "—"
+                            : c.latency_budget_used_percent.toFixed(1) + "%"}
+                          {c.slow_requests_allowed != null && (
+                            <div className="text-xs text-neutral-foreground">
+                              {count(c.slow_requests)} slow · {count(c.slow_requests_allowed)} allowed
+                            </div>
+                          )}
                         </td>
                         <td>
                           <span className={`badge ${status.style}`}>
@@ -287,7 +310,6 @@ function Summary({ report }: { report: Report }) {
         </div>
       </section>
       <BudgetBurn services={report.services} />
-      <EventTrend points={report.trend} hourly={report.period === "24h"} />
       <details className="card p-4 text-sm">
         <summary className="cursor-pointer font-semibold">
           How these metrics are calculated
@@ -299,15 +321,15 @@ function Summary({ report }: { report: Report }) {
             latency. Client errors (4xx) are reported separately.
           </p>
           <p>
-            The error budget is {(100 - o.success_percent).toFixed(1)}% of
-            eligible requests. The display rounds allowed failures down to whole
+            Each service has separate allowances for failures and slow requests.
+            The display rounds allowances down to whole
             requests. Totals weight services by traffic. Each service is
             evaluated separately.
           </p>
           <p>
             Latency percentiles show upper histogram bounds. Changes are in
-            percentage points against the preceding equal window. Log trends
-            include every event and use occurrence time. Missing request data
+            percentage points against the preceding equal window. Trends use
+            eligible requests grouped by occurrence time. Missing request data
             cannot establish uptime.
           </p>
         </div>
