@@ -71,7 +71,10 @@ function Navigation({
   const user = useSession();
   return (
     <>
-      <nav aria-label="Workspace" className="sidebar-content space-y-6">
+        <nav
+          aria-label="Workspace"
+          className={compact ? "sidebar-content" : "sidebar-content space-y-6"}
+        >
         {["Monitor", "Investigate", "Workspace"].map((group) => (
           <div key={group}>
             <h2
