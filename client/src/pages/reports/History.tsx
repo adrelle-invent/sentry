@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ArrowUp, CalendarDays } from "lucide-react";
 import { api, type HistoryRequest, type HistoryScope, type Service } from "@/lib/api";
@@ -63,9 +63,12 @@ export default function History({ revision }: { revision: number }) {
     url.set("end", next.end);
     if (next.service_id) url.set("service_id", next.service_id);
     else url.delete("service_id");
-    setSubmitted(next);
+    // Commit the intent and router scope together to avoid an interim overview fetch.
+    startTransition(() => {
+      setSubmitted(next);
+      setParams(url);
+    });
     setQuestion(value);
-    setParams(url);
     setError("");
     setEditing(false);
   }

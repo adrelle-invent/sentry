@@ -441,6 +441,40 @@ test.describe("event cursor navigation", () => {
 
 test.describe("historical investigation", () => {
   test.use({ signedIn: true });
+  test("switches from ranked issues to incident history and recorded fixes", async ({ page }) => {
+    const queries: string[] = [];
+    await page.route("**/events/reports/history", route => {
+      const body = route.request().postDataJSON();
+      queries.push(body.intent);
+      const item = { id: "a", title: "Pool timeout", service: "Checkout", service_id: "s",
+        status: "resolved", occurrences: 5 };
+      if (body.intent === "fixes") return route.fulfill({ json: {
+        ...body, mode: "recorded", items: [{ ...item, note: "Released connections.",
+          root_cause: "Connection leak", created_at: "2025-02-01T12:00:00Z" }],
+      } });
+      return route.fulfill({ json: {
+        ...body, events: 5, requests: 0, failures: 0, latency_percent: null, success_percent: null,
+        issue_count: 1, occurrences: 5, issues: [item], opened: 1, recovered: 0, daily: [],
+        incidents: [{ id: "inc", service: "Billing", objective: "latency", severity: "warning",
+          opened_at: body.start, resolved_at: null }],
+      } });
+    });
+    await page.goto("/reports?view=history");
+    await expect(page.getByText("Historical overview")).toBeVisible();
+    await page.getByRole("button", { name: "Most frequent issues" }).click();
+    await expect(page.getByRole("heading", { name: "Recurring issues" })).toBeVisible();
+    await expect(page.getByText("Share of issue occurrences")).toBeVisible();
+    await expect(page.getByText("Recent incident transitions")).toHaveCount(0);
+    await page.getByRole("button", { name: "Incidents last month" }).click();
+    await expect(page.getByRole("link", { name: /Billing/ })).toHaveAttribute("href", /incident_id=inc#inc/);
+    await expect(page.getByText("Share of issue occurrences")).toHaveCount(0);
+    await page.getByRole("button", { name: "Previous fixes" }).click();
+    await expect(page.getByText("Released connections.")).toBeVisible();
+    await page.getByText("Root cause").click();
+    await expect(page.getByText("Connection leak")).toBeVisible();
+    expect(queries).toEqual(["overview", "issues", "incidents", "fixes"]);
+  });
+
   test("updates the date range and results for a summary, then a fix lookup", async ({ page }) => {
     const requests: Record<string, unknown>[] = [];
     await page.route("**/events/reports/history", (route) => {
