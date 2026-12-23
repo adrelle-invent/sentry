@@ -16,6 +16,10 @@ flowchart TD
     Evaluator -->|Incidents and notification jobs| DB
     DB --> Outbox[Outbox worker]
     Outbox -->|Personal inbox| DB
+    Outbox -->|Delivery| PubSub[Redis Pub/Sub]
+    API -->|Read state change| PubSub
+    PubSub -->|Recipient signal| API
+    API -->|Inbox SSE| Console
     Outbox -->|Optional delivery| Provider[External providers]
     DB --> History[Optional history worker]
     History -->|Verified partitions| Bucket[Object storage]
@@ -32,6 +36,17 @@ The [React console](../client/src/routes/index.tsx) and producers share the [Fas
 5. The [outbox worker](../server/modules/telemetry/outbox_worker.py) processes persisted jobs, including notifications and optional historical indexing. The [history worker](../server/modules/telemetry/history_worker.py) handles optional compaction and archival.
 
 The worker takes transaction-scoped advisory locks in sorted order to serialize conflicting deliveries across both paths. Each consumer can hold up to 500 key locks per normal batch. Check PostgreSQL lock capacity before increasing batch size or concurrency. Scaling the consumer does not reduce HTTP or Redis traffic.
+
+## Console updates
+
+| View | How it stays current |
+| --- | --- |
+| Notification bell and personal alerts | One authenticated [SSE connection](TELEMETRY-PIPELINE.md#notifications) per console tab. A signal prompts the browser to fetch the inbox and unread count. |
+| Dashboard | Refreshes every minute while visible and when the tab becomes visible. |
+| Incidents | Refreshes the selected page every minute while mounted. |
+| Issues, Events and Reports | Load on demand. Receiving a notification leaves the current investigation in place. |
+
+The [inbox publisher](../server/modules/telemetry/services/inbox_stream.py) uses Redis Pub/Sub. These signals can be lost during a disconnect. PostgreSQL retains the inbox and read state, so the [console](../client/src/lib/useInbox.ts) can catch up on the next successful refresh. The ingestion queue uses a separate Redis Stream.
 
 ## Failure boundaries
 

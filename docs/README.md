@@ -7,6 +7,7 @@
 | Choose a database, run tests or change the schema | [Development](DEVELOPMENT.md) |
 | Understand worker responsibilities, data ownership and failure boundaries | [Architecture](ARCHITECTURE.md) |
 | Send requests, set objectives and investigate incidents | [Telemetry](TELEMETRY-PIPELINE.md) |
+| Trace live notifications and console refresh intervals | [Console updates](ARCHITECTURE.md#console-updates) |
 | Compare throughput, consumer recovery or PostgreSQL contention | [Benchmarks](TELEMETRY-BENCHMARK.md) |
 | Deploy, diagnose a backlog or roll back | [Operations](DEPLOYMENT-RUNBOOK.md) |
 | Run the console or test browser workflows | [Frontend](../client/README.md) |

@@ -566,6 +566,30 @@ test.describe("workspace recovery", () => {
 
 test.describe("notification bell", () => {
   test.use({ signedIn: true });
+  test("reconnects after a stream outage and catches up through polling", async ({ page }) => {
+    await page.clock.install();
+    let attempts = 0;
+    let unread = 1;
+    await page.route("**/api/v1/notifications/stream", route => {
+      attempts++;
+      return route.fulfill({ status: 503 });
+    });
+    await page.route("**/api/v1/notifications", route =>
+      route.fulfill({ json: { items: [], unread_count: unread } }),
+    );
+    await page.goto("/dashboard");
+    const bell = page.getByRole("button", { name: /^Notifications/ });
+    await expect(bell).toHaveAccessibleName("Notifications, 1 unread");
+    await expect.poll(() => attempts).toBeGreaterThan(0);
+    const initial = attempts;
+    unread = 2;
+    await page.clock.fastForward(5100);
+    await expect.poll(() => attempts).toBeGreaterThan(initial);
+    await expect(bell).toHaveAccessibleName("Notifications, 1 unread");
+    await page.clock.fastForward(30000);
+    await expect(bell).toHaveAccessibleName("Notifications, 2 unread");
+  });
+
   test("receives live updates and preserves unread state across reloads", async ({ page }) => {
     const items = [
       { id: "n2", kind: "recovery", message: "Checkout recovered", created_at: "2026-02-03T02:00:00Z" },

@@ -205,7 +205,9 @@ Each new issue group generates one notification. Repeated events in an open grou
 
 The bell and Alerts page share the latest 50 entries from `GET /api/v1/notifications`. The unread count includes all retained entries for the signed-in user. Opening the inbox leaves the count unchanged. Selecting a message marks it read in place. The arrow marks it read and opens its destination. Use `PUT /api/v1/notifications/{item_id}/read` or `PUT /api/v1/notifications/read-all` to persist read state.
 
-After a delivery or read commits, Redis signals the recipient’s authenticated `GET /api/v1/notifications/stream` connection. The browser refreshes from PostgreSQL on each signal, on reconnect and every 30 seconds while visible. The stream reconnects every five minutes to recheck credentials. Run the outbox worker to deliver new notifications.
+Run the outbox worker to deliver new notifications. After delivery or a read-state change, Redis Pub/Sub signals the recipient’s authenticated `GET /api/v1/notifications/stream` connection. The API sends `data: changed` on subscription and on each signal. The browser groups signals received within 250 ms into one inbox refresh. The stream carries no notification content.
+
+The API sends a heartbeat after 12 idle seconds and closes the stream after about five minutes to recheck credentials. The browser retries after five seconds. Even with a healthy stream, visible tabs refresh the inbox every 30 seconds. Returning to a hidden tab triggers an immediate refresh.
 
 Configure `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_FROM` and any required credentials for STARTTLS. Without SMTP, new transitions skip email and receive no backfill. The outbox rechecks recipient eligibility. A crash after provider acceptance may cause duplicate email.
 
