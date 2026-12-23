@@ -311,30 +311,6 @@ function Summary({ report }: { report: Report }) {
         </div>
       </section>
       <BudgetBurn services={report.services} />
-      <details className="card p-4 text-sm">
-        <summary className="cursor-pointer font-semibold">
-          How these metrics are calculated
-        </summary>
-        <div className="mt-3 space-y-2 text-neutral-foreground">
-          <p>
-            Each HTTP completion counts once. Responses in the 2xx and 3xx
-            ranges count as successes, 5xx as failures. Both contribute to
-            latency. Client errors (4xx) are reported separately.
-          </p>
-          <p>
-            Each service has separate allowances for failures and slow requests.
-            The display rounds allowances down to whole
-            requests. Totals weight services by traffic. Each service is
-            evaluated separately.
-          </p>
-          <p>
-            Latency percentiles show upper histogram bounds. Changes are in
-            percentage points against the preceding equal window. Trends use
-            eligible requests grouped by occurrence time. Missing request data
-            cannot establish uptime.
-          </p>
-        </div>
-      </details>
     </>
   );
 }
