@@ -646,3 +646,21 @@ test.describe("reliability charts", () => {
     expect(requests).toBe(1);
   });
 });
+
+test.describe("selected issue assessment", () => {
+  test.use({ signedIn: true });
+  test("groups the five sections and keeps technical evidence optional", async ({ page }) => {
+    await page.goto("/issues");
+    const assessment = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "AI-assisted assessment" }),
+    }).last();
+    await expect(assessment.locator("dt")).toHaveText([
+      "Scenario", "Observed behavior", "Possible root cause", "Potential impact", "Recommendations",
+    ]);
+    await expect(assessment.getByRole("listitem")).toHaveCount(1);
+    const trace = page.getByText("No trace ID was recorded.", { exact: false });
+    await expect(trace).toBeHidden();
+    await page.getByText("Technical details", { exact: true }).click();
+    await expect(trace).toBeVisible();
+  });
+});

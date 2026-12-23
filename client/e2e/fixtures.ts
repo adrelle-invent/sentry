@@ -71,11 +71,15 @@ const issue = {
   severity: "CRI",
   category: "FH",
   occurrence_count: 14,
+  scenario: "The app needs a connection to load an order.",
+  observed_behavior: "The application reached its time limit 14 times.",
+  root_cause: "Other requests may be holding connections for too long.",
+  business_impact: "Customers may have to wait to see their orders.",
   risk_score: 9,
   endpoint: "/checkout",
   timestamp: now,
   evidence: { request_ids: [], attributes: {} },
-  recommendations: [],
+  recommendations: ["Check which requests are taking the longest."],
 };
 const incident = {
   id: "inc",

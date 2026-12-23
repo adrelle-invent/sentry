@@ -7,6 +7,7 @@ import { useSearchParams } from "react-router-dom";
 import PageHeader from "@/components/PageHeader";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import IssueAssessment from "./IssueAssessment";
 import IssueActivity, {
   StatusBadge,
   UndoNotice,
@@ -26,12 +27,9 @@ import {
   Info,
   RefreshCw,
   Search,
-  Sparkles,
   Terminal,
   X,
-  Layers,
   Activity,
-  Cpu,
 } from "lucide-react";
 
 export default function IssuesList() {
@@ -578,7 +576,7 @@ export default function IssuesList() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-muted/20 p-4 rounded-lg border border-border">
                   <div className="flex flex-col gap-1">
                     <span className="text-xs text-muted-foreground uppercase font-semibold">
-                      Incident Endpoint
+                      Affected endpoint
                     </span>
                     <span className="font-mono text-sm font-bold text-foreground">
                       <span className="text-primary mr-1.5">
@@ -604,85 +602,13 @@ export default function IssuesList() {
                   onChanged={onChanged}
                 />
 
-                {/* AI scenario Analysis */}
-                <div className="flex flex-col gap-4">
-                  {selectedIssue.scenario && (
-                    <div>
-                      <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-1 flex items-center gap-1.5">
-                        <Layers className="h-4 w-4 text-primary" />
-                        AI scenario
-                      </h4>
-                      <p className="text-sm text-foreground font-medium">
-                        {selectedIssue.scenario}
-                      </p>
-                    </div>
-                  )}
-
-                  {selectedIssue.observed_behavior && (
-                    <div>
-                      <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-1 flex items-center gap-1.5">
-                        <Activity className="h-4 w-4 text-primary" />
-                        Observed System Behavior
-                      </h4>
-                      <p className="text-sm text-muted-foreground leading-relaxed">
-                        {selectedIssue.observed_behavior}
-                      </p>
-                    </div>
-                  )}
-
-                  {selectedIssue.root_cause && (
-                    <div>
-                      <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-1 flex items-center gap-1.5">
-                        <Cpu className="h-4 w-4 text-primary" />
-                        Possible cause · AI
-                      </h4>
-                      <p className="text-sm text-muted-foreground leading-relaxed">
-                        {selectedIssue.root_cause}
-                      </p>
-                    </div>
-                  )}
-
-                  {selectedIssue.business_impact && (
-                    <div>
-                      <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-1 flex items-center gap-1.5">
-                        <AlertTriangle className="h-4 w-4 text-warning" />
-                        Potential impact · AI
-                      </h4>
-                      <p className="text-sm text-muted-foreground leading-relaxed">
-                        {selectedIssue.business_impact}
-                      </p>
-                    </div>
-                  )}
-                </div>
-
-                {selectedIssue.recommendations.length > 0 && (
-                  <div className="flex flex-col gap-3 border-t border-border pt-4">
-                    <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                      <Sparkles className="h-4 w-4 text-success" />
-                      Suggested actions · AI
-                    </h4>
-                    <ul className="space-y-2">
-                      {selectedIssue.recommendations.map((rec, index) => (
-                        <li
-                          key={index}
-                          className="flex items-start gap-2.5 text-sm text-foreground"
-                        >
-                          <span className="h-5 w-5 rounded-full bg-success/15 text-success flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">
-                            {index + 1}
-                          </span>
-                          <span className="leading-normal">{rec}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                {/* Supporting Telemetry Hash Evidence */}
-                <div className="flex flex-col gap-3 border-t border-border pt-4">
-                  <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                    <Terminal className="h-4 w-4 text-primary" />
-                    Latest trace and attributes
-                  </h4>
-                  <div className="bg-muted p-4 rounded border border-border font-mono text-[11px] text-muted-foreground flex flex-col gap-2 max-h-[150px] overflow-y-auto">
+                <IssueAssessment issue={selectedIssue} />
+                <details className="border-t border-border pt-4">
+                  <summary className="cursor-pointer text-sm font-medium">
+                    <Terminal className="mx-1 inline size-4" aria-hidden="true" />
+                    Technical details
+                  </summary>
+                  <div className="mt-3 bg-muted p-4 rounded border border-border font-mono text-[11px] text-muted-foreground flex flex-col gap-2 max-h-[150px] overflow-y-auto">
                     <pre className="whitespace-pre-wrap break-all">
                       {JSON.stringify(
                         selectedIssue.evidence.attributes ?? {},
@@ -692,15 +618,15 @@ export default function IssuesList() {
                     </pre>
                     <div className="mt-1">
                       <span className="font-semibold text-foreground block mb-0.5">
-                        Request Correlation Trace IDs (
+                        Trace IDs (
                         {selectedIssue.evidence.request_ids.length})
                       </span>
                       {selectedIssue.evidence.request_ids.length > 0
                         ? selectedIssue.evidence.request_ids.join(", ")
-                        : "Trace context was omitted or not available."}
+                        : "No trace ID was recorded."}
                     </div>
                   </div>
-                </div>
+                </details>
 
                 {/* Action Button Strip */}
                 <div className="flex justify-end gap-2 border-t border-border pt-4">

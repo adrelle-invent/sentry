@@ -76,6 +76,7 @@ export interface AuditIssue {
   endpoint?: string;
   method?: string;
   scenario: string;
+  demo_assessment?: boolean;
   observed_behavior: string;
   root_cause: string;
   business_impact: string;
