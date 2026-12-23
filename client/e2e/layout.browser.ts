@@ -39,13 +39,7 @@ for (const [url, heading, signedIn, title = heading] of routes) {
             .first();
           await expect(home).toBeVisible();
           await expect(home).toHaveAttribute("href", "/");
-          await expect
-            .poll(() =>
-              home
-                .locator("img")
-                .evaluate((img) => (img as HTMLImageElement).naturalWidth),
-            )
-            .toBeGreaterThan(0);
+          await expect(home).toHaveText(/AD\.\s*Sentry/);
           await expect(page.locator("main")).toHaveCount(1);
           await expect
             .poll(
