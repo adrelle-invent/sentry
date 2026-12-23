@@ -61,7 +61,7 @@ Read the [pipeline response](../server/modules/telemetry/health.py) twice to see
 | Symptom | Investigate | Recovery signal |
 | --- | --- | --- |
 | Liveness succeeds, readiness returns 503 | Check the configured database and Redis. Compare `global_stream_depth` with `global_stream_capacity`. Inspect Redis memory. | Readiness returns 200 and a test batch is accepted. |
-| HTTP 202 but events are missing | Inspect `oldest_queued_seconds`, the consumer heartbeat and database write errors. Restore consumer capacity. Preserve queued and pending entries. | Queue age falls and a known event appears once. |
+| HTTP 202 but events are missing | Check the [retention rules](TELEMETRY-PIPELINE.md#which-requests-appear-in-events) and Reports first. Inspect `oldest_queued_seconds`, the consumer heartbeat and database write errors. Restore consumer capacity. Preserve queued and pending entries. | Queue age falls and a known event appears once. |
 | Errors have no issue | Check `oldest_unaudited_error_seconds` and issue auditor logs. | The age declines or becomes null as grouping completes. |
 | Incident appears stale | Check `last_evaluation_seconds_ago`, pending events, service status and [traffic requirements](TELEMETRY-PIPELINE.md#automatic-incidents). A null evaluation age means no completed evaluation. | The cursor advances on subsequent minutes. |
 | Notifications are missing | Check `outbox` counts, overdue jobs, preferences and provider logs. The heartbeat covers only the issue alert loop. Confirm provider acceptance before retrying. | Overdue jobs decline and a controlled recipient receives the notification. |

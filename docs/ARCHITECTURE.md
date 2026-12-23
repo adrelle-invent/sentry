@@ -26,10 +26,12 @@ The [React console](../client/src/routes/index.tsx) and producers share the [Fas
 ## Follow a request
 
 1. The [API](../server/main.py) validates the payload and checks the producer key against its workspace and service grants. The [Redis enqueue script](../server/core/cache.py) applies rate, memory and queue limits to the batch.
-2. HTTP 202 acknowledges enqueue. The [consumer](../server/modules/telemetry/worker.py) validates stream entries, persists events and acknowledges them after commit. PostgreSQL updates metric counters in the same transaction.
+2. HTTP 202 acknowledges enqueue. The [consumer](../server/modules/telemetry/worker.py) validates stream entries and [selects evidence to retain](TELEMETRY-PIPELINE.md#which-requests-appear-in-events). It commits raw evidence, replay keys and UTC minute counters together before acknowledging Redis.
 3. The [incident worker](../server/modules/telemetry/incident_worker.py) checks completed minutes against success and latency objectives. It delays evaluation when older events remain queued. A shared queue can delay multiple workspaces.
 4. Independently, the [issue auditor](../server/modules/telemetry/issue_auditor.py) groups error and fatal events by service and fingerprint. A single issue can recur across incidents. A latency incident can open even when no error event exists.
 5. The [outbox worker](../server/modules/telemetry/outbox_worker.py) processes persisted jobs, including notifications and optional historical indexing. The [history worker](../server/modules/telemetry/history_worker.py) handles optional compaction and archival.
+
+The worker takes transaction-scoped advisory locks in sorted order to serialize conflicting deliveries across both paths. Each consumer can hold up to 500 key locks per normal batch. Check PostgreSQL lock capacity before increasing batch size or concurrency. Scaling the consumer does not reduce HTTP or Redis traffic.
 
 ## Failure boundaries
 
@@ -47,7 +49,7 @@ The [React console](../client/src/routes/index.tsx) and producers share the [Fas
 | --- | --- | --- |
 | Workspace access | `workspaces`, `users`, `user_accounts` | Users belong to a workspace. Session versions allow account changes to invalidate outstanding tokens. |
 | Service configuration | `services`, `access_keys`, `access_key_services` | A key grants access to selected services. Deactivation preserves existing telemetry. |
-| Ingestion | `events`, `service_metrics` | Workspace-scoped idempotency keys protect retries. Triggers maintain UTC minute counters in the event transaction. |
+| Ingestion | `events`, `service_metrics`, `expired_event_keys` | Retained rows update counters through insert triggers. For routine completions, a bulk statement claims replay keys and increments counters only for fresh keys. |
 | Error investigation | `issues`, `issue_activity` | Service fingerprints group repeated failures. Activity records preserve resolution history. |
 | SLO monitoring | `incidents`, `slo_evaluations` | One unresolved incident per workspace, service and objective. The evaluation cursor belongs to the workspace. |
 | Delivery | `outbox_events` | Persisted jobs track attempts and delivery state. Published history expires only when configured. |

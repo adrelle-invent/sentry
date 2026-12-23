@@ -77,7 +77,23 @@ A single success returns `queue_id`. A batch returns `accepted_count` and `queue
 
 Redis rejects a whole batch when it would exceed `EVENT_STREAM_CAPACITY` (default 100,000 entries). At a configured memory limit, the enqueue script reserves 10% headroom and estimates an additional 128 bytes per event beyond the serialized payload. Capacity depends on event size and other Redis use.
 
-To check persistence, use a verified session with `GET /api/v1/events?cursor=start&size=100`. Pass the URL-encoded `next_cursor` with unchanged filters until it is null. If the event is missing, inspect [queue progress](DEPLOYMENT-RUNBOOK.md#pipeline-diagnostics) before resubmitting.
+### Which requests appear in Events?
+
+Continue sending every completion. The consumer uses the original `occurred_at` UTC minute, including for late arrivals. It keeps a single copy of each accepted key within the deduplication window.
+
+| Input | Stored in Events | Request metrics |
+| --- | --- | --- |
+| 2xx or 3xx within 500 ms | No | Eligible, successful, within latency target |
+| 2xx or 3xx over 500 ms | Yes | Eligible, successful, misses latency target |
+| 4xx | No | Client error only |
+| 5xx | Yes | Eligible, failed, latency counted independently |
+| Other logs | Yes | Event and severity totals only |
+
+Error and fatal levels always retain the event for grouping, including on 2xx, 3xx and 4xx. All inputs contribute to event and severity totals. Routine requests have no stored trace, payload or archive copy. Existing raw rows follow the prior archival policy.
+
+The consumer stores a workspace-scoped key in `expired_event_keys` for each metrics-only request for 90 days from ingestion. The table is shared with archival. Consumers remove expired keys in batches even when archival is disabled. After expiry, a retry can count again. Plan capacity for one key and its indexes per routine request over that period.
+
+Check Reports for request totals and SLOs. To inspect retained evidence, use a verified session with `GET /api/v1/events?cursor=start&size=100`. Pass the URL-encoded `next_cursor` with unchanged filters until it is null. If an expected retained event is missing, inspect [queue progress](DEPLOYMENT-RUNBOOK.md#pipeline-diagnostics) before resubmitting.
 
 ## Service objectives
 
@@ -205,11 +221,11 @@ The worker holds one advisory lock per workspace across each pass. It moves at m
 
 ### Retention and replay
 
-- Requests and logs become eligible at seven days. Error and fatal events become eligible at 30 days once assigned to an issue. All ages use occurrence time. Late arrivals enter the next eligible batch.
+- Retained requests and logs become eligible at seven days. Error and fatal events become eligible at 30 days once assigned to an issue. All ages use occurrence time. Late arrivals enter the next eligible batch.
 - An archive contains event, workspace, service and issue IDs, occurrence time, level, request flag, status and duration. It excludes messages, paths, trace IDs, idempotency keys and arbitrary attributes. Each partition uses Parquet with Zstandard compression and a content-addressed key. It supports offline analysis of the retained fields. It cannot reconstruct the original payload.
 - Before upload, the worker records a pending manifest. It downloads the object and checks SHA-256, row count and schema. A final transaction locks and compares the projected source rows, stores replay keys and daily issue counts, redacts expired latest issue evidence, verifies the manifest and deletes just those rows. Ordinary correction deletes still subtract counters. Issue titles, fingerprints, resolution notes and other issue metadata have separate lifetimes.
 - Objects expire by default 90 days after the newest occurrence in the partition. Daily partitioning can extend an individual record's lifetime by less than one day plus cleanup lag. `ARCHIVE_DAYS` accepts 30 through 3,650 for new partitions. Expiry includes abandoned uploads. Keep the bucket and prefix stable while manifests exist. Remove tenant objects before deleting a workspace, since its manifest rows cascade.
-- Replay keys remain in PostgreSQL for 90 days after raw expiry, independent of object retention. Replayed keys are suppressed within the insert transaction. A replay after this window can count again. Monitor this table at sustained ingestion rates.
+- Archived event replay keys remain in PostgreSQL for 90 days after raw expiry, independent of object retention. Replayed keys are suppressed within the insert transaction. A replay after this window can count again. Monitor this table at sustained ingestion rates.
 - Seven-day minute counters move into hourly rows with packed minute fragments for exact rolling windows. After 90 days, hourly totals move into permanent UTC daily counters. Each move deletes source deltas and adds them to the next tier in one statement. New late deltas remain visible immediately. Reports use `metric_minutes` for both current and preceding windows. All-time stats use `metric_totals`. For issue history, add expired counts in `issue_history` to grouped live events. The issue's lifetime count already includes both.
 
 ### Inspect and recover a partition

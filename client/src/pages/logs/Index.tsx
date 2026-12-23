@@ -94,7 +94,7 @@ export default function LogsExplorer() {
     <div className="space-y-5">
       <PageHeader
         title="Events"
-        description="Inspect application events and trace IDs across services."
+        description="Inspect retained logs, errors, and slow requests. Reports include routine traffic."
       >
         <button
           onClick={loadLogs}
@@ -234,7 +234,7 @@ export default function LogsExplorer() {
               </table>
             </div>
           ) : (
-            <EmptyState icon={Info} title="No matching events">{searchQuery ? "Search only checks this page. Try a different term or change pages." : "Check your service and severity filters or send an application event."}</EmptyState>
+            <EmptyState icon={Info} title="No matching events">{searchQuery ? "Search only checks this page. Try a different term or change pages." : "Check your filters. Routine requests appear in Reports as totals."}</EmptyState>
           )}
         </div>
         {!loading && !failed && (
