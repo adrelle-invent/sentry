@@ -27,15 +27,19 @@ Run one scenario at a time. Use `API_IMAGE` to select a different server image. 
 
 Each authenticated batch contains 100 unique completed requests for one service. Batches rotate through four services. Each contains 98 successes, one excluded 404 and one 503 that counts against the success objective. The API should return 202 for ingestion. Test failures represent the monitored service.
 
-The runner waits for API readiness and a heartbeat from each core worker role before load starts. It verifies k6 acceptance, stored event count, issue links, occurrence count, distinct issues, SLO totals and an empty stream and pending list. A successful batch contributes 99 eligible requests and one failure. Any mismatch fails the run.
+The runner waits for API readiness and a heartbeat from each core worker role before load starts. It verifies k6 acceptance, retained event and replay key counts, issue links, occurrence count, distinct issues, SLO totals and an empty stream and pending list. A successful batch contributes 99 eligible requests and one failure. Any mismatch fails the run.
 
 - **Throughput** comes from k6 events_accepted.rate. Virtual users wait for responses, so a slow API can deliver less than the requested rate even when every event succeeds.
 - **HTTP p95** measures ingestion response time. Persistence and issue grouping happen asynchronously.
-- **Database lag** uses PostgreSQL transaction time minus the generated event time. This estimate excludes commit time. During a database lock it can substantially understate the delay.
+- **Database lag** covers only retained evidence and uses PostgreSQL transaction time minus the generated event time. This estimate excludes commit time. During a database lock it can substantially understate the delay.
 - **Elapsed time to check** includes load generation, any crash injection, and polling until the queue drains and errors have issue links. It is an upper bound on time to drain from the start of the run.
 - **Recovery** holds a database lock for 15 seconds, kills the only consumer after observing pending work, then starts a replacement. Redis stays alive. This tests consumer recovery only.
 
 The baseline applies CPU and memory quotas to PostgreSQL, Redis and application containers. The other modes run without those quotas. A change between baseline and capacity includes different resource limits, so compare changes within the same mode. These runs exclude external network latency, TLS, archival and real notification providers.
+
+## Compare storage and counter correctness
+
+Run `bash infra/test-workers.sh` to compare 5,000 requests through direct raw inserts and the current worker. Both runs roll back after measurement. The script checks every counter by service and UTC minute and reports PostgreSQL row bytes for raw evidence and replay keys. Add both sizes when comparing storage. These figures exclude indexes, page overhead, WAL and the shared counter tables. The timing covers database writes before commit and excludes HTTP and Redis. Use k6 for end-to-end throughput.
 
 ## Compare a change
 

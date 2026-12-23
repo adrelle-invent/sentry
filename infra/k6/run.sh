@@ -161,7 +161,7 @@ if [[ $mode == recovery ]]; then
     siblings[consumer_index]=$(start_consumer)
 fi
 while kill -0 "$pid" 2>/dev/null; do
-    echo "elapsed=$((($(date +%s%3N)-start)/1000))s stream=$(docker exec "$cache" redis-cli XLEN events) persisted=$(sql 'SELECT coalesce(sum(events),0) FROM service_metrics')"
+    echo "elapsed=$((($(date +%s%3N)-start)/1000))s stream=$(docker exec "$cache" redis-cli XLEN events) counted=$(sql 'SELECT coalesce(sum(events),0) FROM service_metrics')"
     if (( profile )); then
         sql "SELECT 'active=' || coalesce(json_object_agg(reason, n)::text, '{}')
              FROM (SELECT coalesce(wait_event, 'running') reason, count(*) n
@@ -179,12 +179,13 @@ done
 [[ "$(sql "SELECT count(*) FROM events WHERE issue_id IS NULL AND level IN ('error','fatal')")" == 0 ]] || rc=1
 echo "elapsed_to_check_ms=$(($(date +%s%3N)-start)) stream=$left"
 if (( profile )); then
-    sql "SELECT json_build_object('insert_ms',round(sum(total_exec_time) FILTER (WHERE toplevel)::numeric,1),
+    sql "SELECT json_build_object('raw_insert_ms',round(sum(total_exec_time) FILTER (WHERE query LIKE 'INSERT INTO events %')::numeric,1),
+             'metrics_only_ms',round(sum(total_exec_time) FILTER (WHERE toplevel AND query LIKE '%INSERT INTO service_metrics%')::numeric,1),
              'rollup_ms',round(sum(total_exec_time) FILTER (WHERE NOT toplevel)::numeric,1),
              'rollup_calls',sum(calls) FILTER (WHERE NOT toplevel))
          FROM pg_stat_statements
          WHERE (toplevel AND query LIKE 'INSERT INTO events %')
-            OR (NOT toplevel AND query LIKE '%INSERT INTO service_metrics %')"
+            OR query LIKE '%INSERT INTO service_metrics%'"
     sql "SELECT json_build_object('top_level',toplevel,'statement',left(regexp_replace(query,'[[:space:]]+',' ','g'),70),
              'calls',calls,'rows',rows,'total_ms',round(total_exec_time::numeric),
              'mean_ms',round(mean_exec_time::numeric,2),'read_ms',round(shared_blk_read_time::numeric),
@@ -195,11 +196,16 @@ fi
 pending=$(pending_count)
 echo "final_pending=$pending"
 [[ "$pending" == 0 ]] || rc=1
-sql "SELECT json_build_object('persisted',count(*),'errors',count(*) FILTER(WHERE level='error'),'linked',count(issue_id),'issues',count(distinct issue_id),'p95_transaction_lag_ms',percentile_cont(0.95) within group(order by extract(epoch from (created_at-occurred_at))*1000)) FROM events"
+sql "SELECT json_build_object('raw_events',count(*),'replay_keys',(SELECT count(*) FROM expired_event_keys),'errors',count(*) FILTER(WHERE level='error'),'linked',count(issue_id),'issues',count(distinct issue_id),'p95_transaction_lag_ms',percentile_cont(0.95) within group(order by extract(epoch from (created_at-occurred_at))*1000)) FROM events"
 sql "SELECT json_build_object('rollup_total',sum(events),'eligible',sum(requests),'failed',sum(failures),'4xx',sum(client_errors),'le500',sum(le_500)) FROM service_metrics"
 # Each 100-event batch contributes 98 successes, one excluded 404 and one 503.
 verified=$(sql "SELECT
-    (SELECT count(*) FROM events) = $batches * 100
+    (SELECT count(*) FROM events) = sum(requests) - sum(le_500)
+    AND (SELECT count(*) FROM expired_event_keys) = sum(le_500) + sum(client_errors)
+    AND NOT EXISTS (
+        SELECT FROM events WHERE (attributes->>'http_status_code')::int < 500
+        AND (attributes->>'duration_ms')::float8 <= 500
+    )
     AND (SELECT count(*) FROM events WHERE level='error' AND issue_id IS NOT NULL) = $batches
     AND (SELECT count(*) FROM issues) = least(4, $batches)
     AND (SELECT sum(occurrence_count) FROM issues) = $batches
