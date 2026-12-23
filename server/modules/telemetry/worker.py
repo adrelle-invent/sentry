@@ -19,6 +19,12 @@ from modules.telemetry.heartbeat import heartbeat
 from modules.telemetry.models.event import Event
 from modules.telemetry.models.service import Service
 from modules.telemetry.schemas.event import QueuedEvent
+from modules.telemetry.services.request_metrics import (
+    aggregate_requests,
+    lock_keys,
+    metrics_only,
+    prune_keys,
+)
 
 logger = get_logger(__name__)
 
@@ -87,6 +93,14 @@ async def persist_batch(db: AsyncSession, rows: list[dict]) -> None:
         )
     if not accepted:
         return
+    # First valid occurrence wins, even if a duplicate changes retention class.
+    unique = {}
+    for row in accepted:
+        unique.setdefault((row["workspace_id"], row["idempotency_key"]), row)
+    await lock_keys(db, unique)
+    metrics, evidence = [], []
+    for row in unique.values():
+        (metrics if metrics_only(row) else evidence).append(row)
     stmt = (
         insert(Event.__table__)
         .returning(Event.id)
@@ -96,7 +110,10 @@ async def persist_batch(db: AsyncSession, rows: list[dict]) -> None:
     )
     try:
         async with db.begin_nested():
-            await db.execute(stmt, accepted)
+            if evidence:
+                await db.execute(stmt, evidence)
+            if metrics:
+                await aggregate_requests(db, metrics)
     except (DataError, IntegrityError) as exc:
         if len(accepted) == 1:
             if not isinstance(exc, DataError):
@@ -167,6 +184,17 @@ async def reclaim_pending_entries(
             break
 
 
+async def expire_replay_keys():
+    while True:
+        try:
+            async with async_session_factory.begin() as db:
+                removed = await prune_keys(db)
+        except Exception as exc:
+            logger.error("key_cleanup_failed", error_type=type(exc).__name__)
+            removed = 0
+        await asyncio.sleep(0.1 if removed else 60)
+
+
 async def run_worker() -> None:
     # Decode individual entries ourselves so invalid UTF-8 cannot break XREADGROUP.
     redis = Redis(
@@ -189,6 +217,7 @@ async def run_worker() -> None:
     last_reclaim = 0.0
     connected = False
     delay = 1
+    cleanup = asyncio.create_task(expire_replay_keys())
     try:
         while not stop_event.is_set():
             try:
@@ -225,6 +254,8 @@ async def run_worker() -> None:
                     delay = min(delay * 2, 30)
     finally:
         logger.info("Shutting down worker %s...", CONSUMER_NAME)
+        cleanup.cancel()
+        await asyncio.gather(cleanup, return_exceptions=True)
         await redis.aclose()
         await engine.dispose()
 

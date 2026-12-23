@@ -62,7 +62,7 @@ sql "INSERT INTO events (workspace_id,service_id,idempotency_key,occurred_at,
      SELECT workspace_id,service_id,'split-'||slot,occurred_at,
             event_type,level,message,attributes,slot
      FROM events CROSS JOIN generate_series(0,7) AS slot
-     WHERE idempotency_key='request-0'"
+     WHERE idempotency_key='test-0'"
 [[ $(sql 'SELECT count(DISTINCT metric_slot) FROM service_metrics') == 8 ]]
 before=$(snapshot)
 sql "BEGIN; DELETE FROM events WHERE idempotency_key='split-7'; ROLLBACK"

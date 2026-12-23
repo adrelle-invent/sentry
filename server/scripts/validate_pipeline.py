@@ -420,7 +420,18 @@ async def main():
             )
         ).status_code == 202
         stream = await redis.xreadgroup(GROUP_NAME, "test", {"events": ">"})
-        await process_entry(redis, factory, stream[0][1])
+        # Reclaim can race a consumer that committed but has not acknowledged.
+        await asyncio.gather(
+            process_entry(redis, factory, stream[0][1]),
+            process_entry(redis, factory, list(reversed(stream[0][1]))),
+        )
+        async with factory() as db:
+            stored = await db.scalars(
+                select(Event.idempotency_key).where(
+                    Event.idempotency_key.like("request-%")
+                )
+            )
+            assert list(stored) == ["request-3"]
         data = (await client.get("events/reports?period=24h")).json()
         assert (
             data["current"]["events"] == 1006

@@ -14,6 +14,7 @@ from core.database import async_session_factory as factory
 from modules.telemetry.models.event import Event
 from modules.telemetry.models.metrics import COUNTERS
 from modules.telemetry.models.service import Service
+from modules.telemetry.services.request_metrics import prune_keys
 from modules.telemetry.worker import BATCH_SIZE, persist_batch
 
 
@@ -62,6 +63,39 @@ async def measure(rows, raw):
             f"{'raw' if raw else 'worker'}: {len(rows) / elapsed:.0f} rows/s before commit, (rows, bytes) events={sizes[0]} keys={sizes[1]}"
         )
         result = await snapshot(db)
+        if not raw:
+            # Server failures and slow successes, no routine payloads.
+            assert sizes[0][0] == sum(
+                r["attributes"]["http_status_code"] == 503
+                or (
+                    r["attributes"]["http_status_code"] < 400
+                    and r["attributes"]["duration_ms"] > 500
+                )
+                for r in rows
+            )
+            assert sizes[1][0] == len(rows) - sizes[0][0]
+            # No additional counts if a producer retries with a changed level
+            # (switching retention paths) or an original batch is reclaimed.
+            await persist_batch(
+                db,
+                [
+                    dict(
+                        rows[0], attributes=rows[3]["attributes"], level="info"
+                    ),
+                    dict(rows[3], level="error"),
+                    rows[4],
+                ],
+            )
+            assert await snapshot(db) == result
+            await db.execute(
+                text("""
+                UPDATE expired_event_keys SET expires_at=now()-interval '1 minute'
+                WHERE idempotency_key='profile-3'
+            """)
+            )
+            assert await prune_keys(db) == 1
+            await persist_batch(db, [rows[3]])
+            assert await snapshot(db) != result
         await db.rollback()
         return result
 
