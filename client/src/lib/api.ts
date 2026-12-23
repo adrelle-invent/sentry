@@ -297,6 +297,7 @@ export interface IncidentPage {
 export type SessionUser = Pick<WorkspaceUser, "id" | "workspace_id" | "email" | "role" | "first_name" | "last_name">;
 
 export interface DashboardOverview {
+  trend: Pick<TrendPoint, "timestamp" | "requests" | "failures">[];
   evaluated_at: string | null;
   current: Pick<Measurements, "requests" | "failures" | "slow_requests">;
   services: Array<Pick<ServiceReport, "service_id" | "name" | "environment"> & {

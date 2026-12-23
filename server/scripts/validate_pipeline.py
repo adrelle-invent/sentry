@@ -446,6 +446,15 @@ async def main():
             and data["current"]["p95_ms"] == 2000
         )
         assert round(data["current"]["latency_percent"], 2) == 66.67
+        overview = (await client.get("dashboard/overview")).json()
+        assert overview["current"] == {
+            "requests": 4,
+            "failures": 1,
+            "slow_requests": 1,
+        }
+        assert len(overview["trend"]) == 24
+        assert sum(p["requests"] for p in overview["trend"]) == 3
+        assert sum(p["failures"] for p in overview["trend"]) == 1
         burn = data["services"][0]["burn"]
         # The three eligible requests are one hour old.
         assert burn["success"]["state"] == "unknown"

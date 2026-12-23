@@ -105,7 +105,7 @@ const data: Record<string, unknown> = {
   users: [user],
   "access-keys": [],
   "dashboard/overview": {
-    services: [service], current: stats, evaluated_at: now,
+    services: [service], current: stats, evaluated_at: now, trend,
     incident_count: 1, incidents: [incident], issues: [issue],
   },
   "events/reports": {

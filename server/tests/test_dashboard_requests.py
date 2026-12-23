@@ -281,6 +281,7 @@ async def test_empty_dashboard_overview(dashboard):
         "current": {"requests": 0, "failures": 0, "slow_requests": 0},
         "services": [],
         "evaluated_at": None,
+        "trend": [],
         "incidents": [],
         "incident_count": 0,
         "issues": [],

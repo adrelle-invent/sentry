@@ -155,9 +155,9 @@ Changing the endpoint or model schedules reindexing. Remove the settings and res
 
 ### Dashboard and reports
 
-The Dashboard refreshes `GET /api/v1/dashboard/overview` every minute. It shows rolling 30-day service objectives, the remaining success budget, active incidents and recent open issues. The last evaluation time comes from the SLO worker. The refresh time records when the browser received the snapshot.
+The Dashboard refreshes `GET /api/v1/dashboard/overview` every minute while visible and again when the tab becomes visible. The same snapshot supplies 24 hourly intervals of eligible traffic and HTTP 5xx rates when the last day has traffic. A gap in the rate means there were no eligible requests. The summary uses rolling 30-day request totals across services. Each service is evaluated against its own targets. The budget list highlights the five lowest remaining success budgets. Active incidents and recent open issues each show up to five entries. The last evaluation time comes from the SLO worker. The refresh time records when the browser received the snapshot.
 
-In Reports, select a service to see its targets. The Reliability view compares two equal windows. Request trends show eligible requests, failures, success and latency compliance. Each service has separate budgets for server failures and requests above 500 ms. The current burn table always uses the latest alert windows.
+In Reports, select a service to see its targets. The Reliability view compares two equal windows. The charts share one report response. Switch between 5xx rates and counts, total events and error events (including fatal), or request success and latency compliance. Trend timestamps use occurrence time. Focus a chart and use the arrow keys to inspect intervals. Each service has separate budgets for server failures and requests above 500 ms. Expand Current error budget burn to inspect the latest alert windows, independent of the report period.
 
 ### History
 

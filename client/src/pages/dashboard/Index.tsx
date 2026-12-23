@@ -1,3 +1,4 @@
+import TrafficCharts from "@/components/charts/TrafficCharts";
 import LoadError from "@/components/LoadError";
 import Loading from "@/components/Loading";
 import ServiceObjectives, { DashboardMetrics } from "@/components/ServiceObjectives";
@@ -14,76 +15,83 @@ export function Overview(report: Snapshot) {
   return (
     <>
       <DashboardMetrics report={report} />
-      <div className="grid gap-4 lg:grid-cols-2">
-        <section className="card min-w-0 gap-0">
-          <header className="flex items-center flex-wrap justify-between px-5 py-3 border-b">
-            <h2 className="card-title">Active incidents</h2>
-            <Link
-              className="button button-ghost button-sm"
-              to={routes.incidents.path}
-            >
-              Timeline <ArrowUpRight size={14} />
-            </Link>
-          </header>
-          <div className="px-5 py-2 divide-y divide-border">
-            {!incidents.length && <p className="py-3 text-sm text-neutral-foreground">No active incidents.</p>}
-            {incidents.map((item) => (
+      <div className="grid gap-4">
+        <div className="grid gap-4 lg:grid-cols-2">
+          <section className="card min-w-0 gap-0">
+            <header className="flex items-center flex-wrap justify-between px-5 py-3 border-b">
+              <h2 className="card-title">Active incidents</h2>
               <Link
-                to={routes.incidents.path + "#" + item.id}
-                className="flex flex-wrap gap-2 justify-between items-center py-2.5 hover:text-primary"
-                key={item.id}
+                className="button button-ghost button-sm"
+                to={routes.incidents.path}
               >
-                <div className="min-w-0">
-                  <h3 className="text-sm font-medium break-words">
-                    {item.service} · {item.objective === "latency" ? "Latency degradation" : "Elevated failure rate"}
-                  </h3>
-                  <p className="card-description">
-                    {item.environment} · {item.target}% target
-                  </p>
-                </div>
-                <span
-                  className={`badge ${item.healthy_checks ? "badge-info" : item.severity === "critical" ? "badge-danger" : "badge-warning"}`}
-                >
-                  {item.healthy_checks ? "Recovering" : item.severity}
-                </span>
+                Timeline <ArrowUpRight size={14} />
               </Link>
-            ))}
-          </div>
-        </section>
+            </header>
+            <div className="px-5 py-2 divide-y divide-border">
+              {!incidents.length && <p className="py-3 text-sm text-neutral-foreground">No active incidents.</p>}
+              {incidents.map((item) => (
+                <Link
+                  to={routes.incidents.path + "#" + item.id}
+                  className="flex flex-wrap gap-2 justify-between items-center py-2.5 hover:text-primary"
+                  key={item.id}
+                >
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-medium break-words">
+                      {item.service} · {item.objective === "latency" ? "Latency degradation" : "Elevated failure rate"}
+                    </h3>
+                    <p className="card-description">
+                      {item.environment} · {item.target}% target
+                    </p>
+                  </div>
+                  <span
+                    className={`badge ${item.healthy_checks ? "badge-info" : item.severity === "critical" ? "badge-danger" : "badge-warning"}`}
+                  >
+                    {item.healthy_checks ? "Recovering" : item.severity}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </section>
 
-        <section className="card min-w-0 gap-0">
-          <header className="flex items-center flex-wrap justify-between px-5 py-3 border-b">
-            <h2 className="card-title">Recent open issues</h2>
-            <Link
-              className="button button-ghost button-sm"
-              to={routes.issues.path + "?status=open"}
-            >
-              View issues <ArrowUpRight size={14} />
-            </Link>
-          </header>
-          <div className="px-5 py-2 divide-y divide-border">
-            {!issues.length && (
-              <p className="text-sm text-neutral-foreground">No open issues.</p>
-            )}
-            {issues.map((item) => (
+          <section className="card min-w-0 gap-0">
+            <header className="flex items-center flex-wrap justify-between px-5 py-3 border-b">
+              <h2 className="card-title">Recent open issues</h2>
               <Link
-                to={routes.issues.path + "?id=" + encodeURIComponent(item.id)}
-                key={item.id}
-                className="flex items-center gap-3 py-2.5 hover:text-primary"
+                className="button button-ghost button-sm"
+                to={routes.issues.path + "?status=open"}
               >
-                <span
-                  className={`badge ${item.severity === "CRI" ? "badge-danger" : "badge-neutral"}`}
-                >
-                  {item.severity}
-                </span>
-                <span className="truncate text-sm font-medium">
-                  {item.title}
-                </span>
-                <ArrowUpRight className="ml-auto shrink-0" size={14} />
+                View issues <ArrowUpRight size={14} />
               </Link>
-            ))}
+            </header>
+            <div className="px-5 py-2 divide-y divide-border">
+              {!issues.length && (
+                <p className="text-sm text-neutral-foreground">No open issues.</p>
+              )}
+              {issues.map((item) => (
+                <Link
+                  to={routes.issues.path + "?id=" + encodeURIComponent(item.id)}
+                  key={item.id}
+                  className="flex items-center gap-3 py-2.5 hover:text-primary"
+                >
+                  <span
+                    className={`badge ${item.severity === "CRI" ? "badge-danger" : "badge-neutral"}`}
+                  >
+                    {item.severity}
+                  </span>
+                  <span className="line-clamp-2 break-words text-sm font-medium">
+                    {item.title}
+                  </span>
+                  <ArrowUpRight className="ml-auto shrink-0" size={14} />
+                </Link>
+              ))}
+            </div>
+          </section>
+        </div>
+        {report.trend?.some(point => point.requests > 0) && (
+          <div className="grid gap-4 lg:order-first lg:grid-cols-2">
+            <TrafficCharts trend={report.trend} interval="hourly" dashboard />
           </div>
-        </section>
+        )}
       </div>
       <ServiceObjectives report={report} />
     </>

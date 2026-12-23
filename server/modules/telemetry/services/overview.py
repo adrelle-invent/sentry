@@ -1,7 +1,7 @@
-"""Operational snapshot without report history, issue evidence or timelines."""
+"""Operational snapshot with a bounded request trend."""
 
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,7 +11,7 @@ from modules.telemetry.dashboard import dashboard_workspace_id
 from modules.telemetry.enums import ServiceStatus
 from modules.telemetry.models.incident import Evaluation, Incident
 from modules.telemetry.models.issue import Issue
-from modules.telemetry.models.metrics import metric_minutes
+from modules.telemetry.models.metrics import metric_minutes, service_metrics
 from modules.telemetry.models.service import Service
 from modules.telemetry.services.metrics import (
     LATENCY_MS,
@@ -20,6 +20,27 @@ from modules.telemetry.services.metrics import (
     targets,
     window,
 )
+
+
+async def hourly_traffic(db: AsyncSession, workspace, end: datetime):
+    # Compaction only moves minutes older than seven days. Use the indexed
+    # recent counters directly, with the same rolling boundaries as Reports.
+    step = timedelta(hours=1)
+    start = end - 24 * step
+    m = service_metrics.c
+    bucket = func.date_bin(step, m.bucket, start)
+    rows = await db.execute(
+        select(bucket, func.sum(m.requests), func.sum(m.failures))
+        .where(m.workspace_id == workspace, m.bucket >= start, m.bucket < end)
+        .group_by(bucket)
+    )
+    samples = {at: (int(n), int(failed)) for at, n, failed in rows}
+    points = []
+    for i in range(24):
+        at = start + i * step
+        requests, failures = samples.get(at, (0, 0))
+        points.append(dict(timestamp=at, requests=requests, failures=failures))
+    return points
 
 
 async def overview(db: AsyncSession):
@@ -138,6 +159,7 @@ async def overview(db: AsyncSession):
         "evaluated_at": evaluated_at,
         "services": services,
         "current": dict(totals),
+        "trend": await hourly_traffic(db, workspace, end) if services else [],
         "incident_count": active[0]["total"] if active else 0,
         "incidents": [
             {k: v for k, v in row.items() if k != "total"} for row in active

@@ -314,6 +314,29 @@ test("installed app and browser icons use the AD. Sentry brand", async ({
 
 test.describe("dashboard API responses", () => {
   test.use({ signedIn: true });
+  test("shows 24-hour traffic without requesting the full report", async ({ page }) => {
+    const reports: string[] = [];
+    page.on("request", req => {
+      if (req.url().includes("/events/reports")) reports.push(req.url());
+    });
+    await page.goto("/dashboard");
+    const traffic = page.getByRole("slider", { name: /Eligible requests · 24h/ });
+    await expect(traffic).toHaveAttribute("aria-valuetext", /· 950$/);
+    const rate = page.getByRole("slider", { name: /HTTP 5xx rate · 24h/ });
+    await rate.press("Home");
+    await expect(rate).toHaveAttribute("aria-valuetext", /0.000%$/);
+    await expect(page.getByText("58.0%")).toBeVisible();
+    expect(reports).toEqual([]);
+    const incident = page.getByRole("heading", { name: "Active incidents" });
+    const issues = page.getByRole("heading", { name: "Recent open issues" });
+    const top = (el: typeof incident) => el.evaluate(node => node.getBoundingClientRect().top);
+    expect(await top(incident)).toBe(await top(issues));
+    expect(await top(traffic)).toBeLessThan(await top(incident));
+    await page.setViewportSize({ width: 375, height: 768 });
+    expect(await top(incident)).toBeLessThan(await top(issues));
+    expect(await top(issues)).toBeLessThan(await top(traffic));
+  });
+
   test("dashboard links select the incident and service report", async ({ page }) => {
     await page.goto("/dashboard");
     await page.getByRole("link", { name: /Checkout API · Elevated failure rate/ }).click();
