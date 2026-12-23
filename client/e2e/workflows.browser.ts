@@ -216,7 +216,7 @@ test.describe("workspace safeguards", () => {
     await page.goto("/dashboard");
     const service = page.getByText("Checkout API", { exact: true }).first();
     await expect(service).toBeVisible();
-    await page.route("**/events/reports**", (route) =>
+    await page.route("**/dashboard/overview**", (route) =>
       route.fulfill({ status: 503, json: {} }),
     );
     const refresh = page.getByRole("button", { name: "Refresh" });
@@ -225,7 +225,7 @@ test.describe("workspace safeguards", () => {
       "last successful update",
     );
     await expect(service).toBeVisible();
-    await page.unroute("**/events/reports**");
+    await page.unroute("**/dashboard/overview**");
     await refresh.click();
     await expect(page.getByRole("alert")).toHaveCount(0);
   });
@@ -315,30 +315,25 @@ test.describe("dashboard API responses", () => {
   test("a new workspace guides the owner to service setup", async ({
     page,
   }) => {
-    await page.route("**/events/reports**", (r) =>
+    await page.route("**/dashboard/overview**", (r) =>
       r.fulfill({
         json: {
           services: [],
           current: { requests: 0, failures: 0 },
-          trend: [],
-          objectives: service.objectives,
+          incidents: [], issues: [], incident_count: 0, evaluated_at: null,
         },
       }),
     );
-    await page.route("**/incidents**", (r) =>
-      r.fulfill({ json: { items: [], has_more: false } }),
-    );
-    await page.route("**/issues**", (r) => r.fulfill({ json: { items: [] } }));
     await page.goto("/dashboard");
     await expect(
       page.getByRole("link", { name: "Set up services" }),
     ).toHaveAttribute("href", "/settings");
     await expect(page.getByText(service.name)).toHaveCount(0);
   });
-  test("unavailable reports show a retry prompt without invented metrics", async ({
+  test("unavailable dashboard data shows a retry prompt without invented metrics", async ({
     page,
   }) => {
-    await page.route("**/events/reports**", (r) =>
+    await page.route("**/dashboard/overview**", (r) =>
       r.fulfill({ status: 503, json: {} }),
     );
     await page.goto("/dashboard");
@@ -353,13 +348,12 @@ test.describe("dashboard API responses", () => {
       service_id: String(i),
       name: "Service " + i,
     }));
-    await page.route("**/events/reports**", (r) =>
+    await page.route("**/dashboard/overview**", (r) =>
       r.fulfill({
         json: {
           services,
           current: service.current,
-          trend: [],
-          objectives: service.objectives,
+          incidents: [], issues: [], incident_count: 0, evaluated_at: null,
         },
       }),
     );

@@ -2,7 +2,7 @@ import MetricGrid from "@/components/MetricGrid";
 import { compliance } from "@/lib/compliance";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, Target, Activity, Siren, Server } from "lucide-react";
-import type { Report, ServiceReport } from "@/lib/api";
+import type { DashboardOverview } from "@/lib/api";
 import { canManage, useSession } from "@/lib/session";
 import { routes } from "@/routes/manifest";
 
@@ -29,12 +29,10 @@ function Metric({
 
 function ServiceRow({
   service,
-  defaults,
 }: {
-  service: ServiceReport;
-  defaults: Report["objectives"];
+  service: DashboardOverview["services"][number];
 }) {
-  const { current, name, environment, objectives = defaults } = service;
+  const { current, name, environment, objectives } = service;
   const status = compliance(current);
   const used = current.budget_used_percent;
   const remaining = used === null ? null : Math.max(0, 100 - used);
@@ -102,8 +100,8 @@ export function DashboardMetrics({
   report,
   activeIncidents,
 }: {
-  report: Report;
-  activeIncidents: number | string;
+  report: DashboardOverview;
+  activeIncidents: number;
 }) {
   const { services } = report;
   const count = (label: string) =>
@@ -142,7 +140,7 @@ export function DashboardMetrics({
   return <MetricGrid cards={cards} />;
 }
 
-export default function ServiceObjectives({ report }: { report: Report }) {
+export default function ServiceObjectives({ report }: { report: DashboardOverview }) {
   const user = useSession();
   const { services, current } = report;
   const missing = services.some((s) => compliance(s.current) === "No data");
@@ -182,7 +180,7 @@ export default function ServiceObjectives({ report }: { report: Report }) {
           <div className="hidden lg:grid grid-cols-[1.4fr_1fr_1fr_1fr_auto] gap-4 px-5 py-2 bg-muted/50 text-xs font-medium text-neutral-foreground">
             <span>Service</span>
             <span>Request success</span>
-            <span>Within {report.objectives.latency_ms} ms</span>
+            <span>Within {services[0].objectives.latency_ms} ms</span>
             <span>Success budget left</span>
             <span className="w-28 text-center">SLO status</span>
           </div>
@@ -202,7 +200,6 @@ export default function ServiceObjectives({ report }: { report: Report }) {
                 <ServiceRow
                   key={service.service_id}
                   service={service}
-                  defaults={report.objectives}
                 />
               ))}
           </div>

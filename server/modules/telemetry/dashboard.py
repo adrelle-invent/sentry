@@ -27,3 +27,10 @@ async def dashboard_workspace(db: SessionDep):
 async def require_dashboard_workspace(db: SessionDep, workspace_id):
     if workspace_id != await db.scalar(select(dashboard_workspace_id())):
         raise HTTPException(404, "Workspace not found")
+
+
+@workspace_router.get("/dashboard/overview")
+async def dashboard_overview(db: SessionDep):
+    from modules.telemetry.services.overview import overview
+
+    return await overview(db)

@@ -258,7 +258,22 @@ export interface IncidentPage {
 
 export type SessionUser = Pick<WorkspaceUser, "id" | "workspace_id" | "email" | "role" | "first_name" | "last_name">;
 
+export interface DashboardOverview {
+  evaluated_at: string | null;
+  current: Pick<Measurements, "requests" | "failures">;
+  services: Array<Pick<ServiceReport, "service_id" | "name" | "environment"> & {
+    objectives: Report["objectives"];
+    current: Pick<Measurements, "requests" | "success_percent" | "success_met"
+      | "latency_percent" | "latency_met" | "budget_used_percent">;
+  }>;
+  incident_count: number;
+  incidents: Pick<Incident, "id" | "service" | "environment" | "objective"
+    | "severity" | "target" | "healthy_checks">[];
+  issues: Pick<AuditIssue, "id" | "title" | "severity">[];
+}
+
 export const api = {
+  getOverview: () => fetchApi<DashboardOverview>("/dashboard/overview"),
   me: () => fetchApi<SessionUser>("/auth/me"),
   forgotPassword: (email: string) => fetchApi<{delivery:"log"|"email"}>("/auth/forgot-password", {method:"POST",body:{email}}),
   resetPassword: (token:string, new_password:string) => fetchApi("/auth/reset-password",{method:"POST",body:{token,new_password}}),

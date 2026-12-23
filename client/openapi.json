@@ -1503,6 +1503,30 @@
         ]
       }
     },
+    "/api/v1/dashboard/overview": {
+      "get": {
+        "tags": [
+          "workspace"
+        ],
+        "summary": "Dashboard Overview",
+        "operationId": "dashboard_overview_api_v1_dashboard_overview_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/services": {
       "get": {
         "tags": [

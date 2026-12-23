@@ -270,3 +270,20 @@ async def test_event_is_read_only_even_for_owner(dashboard):
     for method in ("DELETE", "PUT", "PATCH"):
         assert (await client.request(method, path)).status_code == 405
     db.delete.assert_not_awaited()
+
+
+async def test_empty_dashboard_overview(dashboard):
+    client, db, result = dashboard
+    result.mappings.return_value.all.return_value = []
+    response = await client.get("dashboard/overview")
+    assert response.status_code == 200
+    assert response.json() == {
+        "current": {"requests": 0, "failures": 0},
+        "services": [],
+        "evaluated_at": None,
+        "incidents": [],
+        "incident_count": 0,
+        "issues": [],
+    }
+    for call in db.execute.await_args_list:
+        assert "workspace_id" in str(call.args[0])

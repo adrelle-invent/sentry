@@ -3,33 +3,17 @@ import ServiceObjectives, { DashboardMetrics } from "@/components/ServiceObjecti
 import { useEffect, useState } from "react";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
-import {
-  api,
-  type AuditIssue,
-  type IncidentPage,
-  type Report,
-} from "@/lib/api";
+import { api, type DashboardOverview } from "@/lib/api";
 import { routes } from "@/routes/manifest";
 import PageHeader from "@/components/PageHeader";
 
-type Snapshot = {
-  report: Report;
-  incidents: IncidentPage;
-  issues: AuditIssue[];
-  at: Date;
-};
-export function Overview({ report, incidents, issues }: Snapshot) {
+type Snapshot = DashboardOverview & { at: Date };
+export function Overview(report: Snapshot) {
+  const { incidents, issues } = report;
   return (
     <>
-      <DashboardMetrics
-        report={report}
-        activeIncidents={
-          incidents.has_more
-            ? incidents.items.length + "+"
-            : incidents.items.length
-        }
-      />
-      {incidents.items.length > 0 && (
+      <DashboardMetrics report={report} activeIncidents={report.incident_count} />
+      {incidents.length > 0 && (
         <section className="card">
           <header className="flex items-center justify-between px-5 py-3 border-b">
             <h2 className="card-title">Active incidents</h2>
@@ -41,7 +25,7 @@ export function Overview({ report, incidents, issues }: Snapshot) {
             </Link>
           </header>
           <div className="px-5 py-2 divide-y divide-border">
-            {incidents.items.slice(0, 5).map((item) => (
+            {incidents.map((item) => (
               <Link
                 to={routes.incidents.path + "#" + item.id}
                 className="flex flex-wrap gap-2 justify-between items-center py-3 hover:text-primary"
@@ -80,7 +64,7 @@ export function Overview({ report, incidents, issues }: Snapshot) {
           {!issues.length && (
             <p className="text-sm text-neutral-foreground">No open issues.</p>
           )}
-          {issues.slice(0, 5).map((item) => (
+          {issues.map((item) => (
             <Link
               to={routes.issues.path + "?id=" + encodeURIComponent(item.id)}
               key={item.id}
@@ -112,14 +96,10 @@ export default function Dashboard() {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     function load() {
-      Promise.all([
-        api.getReports("30d"),
-        api.getIncidents("active", 0),
-        api.getAuditIssues({ status: "open" }),
-      ])
-        .then(([report, incidents, issues]) => {
+      api.getOverview()
+        .then((data) => {
           if (active) {
-            setSnapshot({ report, incidents, issues, at: new Date() });
+            setSnapshot({ ...data, at: new Date() });
             setFailed(false);
           }
         })
@@ -149,6 +129,9 @@ export default function Dashboard() {
               <span className="hidden sm:inline">
                 {" "}
                 · Updated {snapshot.at.toLocaleTimeString()}
+                {snapshot.evaluated_at && (
+                  <> · Last SLO check {new Date(snapshot.evaluated_at).toLocaleString()}</>
+                )}
               </span>
             )}
           </>
