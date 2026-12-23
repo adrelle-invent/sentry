@@ -1,5 +1,5 @@
 import EmptyState from "@/components/EmptyState";
-import { ArrowUpRight, Siren } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Siren } from "lucide-react";
 import { Link } from "react-router-dom";
 import { routes } from "@/routes/manifest";
 import Loading from "@/components/Loading";
@@ -12,12 +12,13 @@ const actions = { opened: "Opened", escalated: "Escalated to critical", resolved
 
 function elapsed(start: string, end: number) {
   const minutes = Math.max(0, Math.floor((end - Date.parse(start)) / 60000));
-  if (!minutes) return "<1 min";
-  if (minutes < 60) return `${minutes} min`;
+  if (!minutes) return "Under 1 minute";
+  const units = (n: number, unit: string) => n ? `${n} ${unit}${n === 1 ? "" : "s"}` : "";
   const hours = Math.floor(minutes / 60);
-  return hours < 24
-    ? `${hours}h ${minutes % 60}m`
-    : `${Math.floor(hours / 24)}d ${hours % 24}h`;
+  const parts = hours < 24
+    ? [units(hours, "hour"), units(minutes % 60, "minute")]
+    : [units(Math.floor(hours / 24), "day"), units(hours % 24, "hour")];
+  return parts.filter(Boolean).join(" ");
 }
 
 export function Timeline({
@@ -40,8 +41,8 @@ export function Timeline({
     : item.healthy_checks ? "Recovering" : "Active";
 
   return (
-    <article className="card">
-      <div className="card-header">
+    <article className="card gap-0 p-4 text-sm">
+      <div className="space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="card-title flex flex-wrap items-center gap-x-2">
             <Link
@@ -64,11 +65,6 @@ export function Timeline({
             {status}
           </span>
         </div>
-        <p className="card-description">
-          30-day SLO · {item.target}% {latency ? "of requests within 500 ms" : "successful requests"}
-        </p>
-      </div>
-      <div className="card-content space-y-4 text-sm">
         {affected !== null && (
           <p className="leading-relaxed">
             In the 5 minutes before opening,{" "}
@@ -77,68 +73,66 @@ export function Timeline({
             </strong>. The SLO allows {percent.format(allowance)}%.
           </p>
         )}
-        <dl className="grid grid-cols-2 gap-4 rounded-lg bg-muted/50 p-3 sm:grid-cols-3">
-          <div>
-            <dt className="text-xs text-neutral-foreground">Affected requests · 5m</dt>
-            <dd className="mt-1 font-mono font-medium">
-              {affected === null ? "No data" : `${affected.toLocaleString()} of ${total.toLocaleString()}`}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs text-neutral-foreground">{item.resolved_at ? "Duration" : "Time since opening"}</dt>
-            <dd className="mt-1 font-mono font-medium">
-              {opening ? elapsed(opening.at, item.resolved_at ? Date.parse(item.resolved_at) : asOf) : "—"}
-            </dd>
-          </div>
-          <div className="col-span-2 sm:col-span-1">
-            <dt className="text-xs text-neutral-foreground">Recovery</dt>
-            <dd className="mt-1 font-mono font-medium">
-              {paused ? "Checks paused" : `${item.healthy_checks}/${required} healthy checks`}
-            </dd>
-          </div>
-        </dl>
-        <ol aria-label="Incident timeline" className="space-y-2">
-          {item.timeline.map((event) => (
-            <li key={event.action} className="flex flex-wrap items-baseline gap-x-3">
-              <span className="font-medium">{actions[event.action]}</span>
-              <time className="font-mono text-xs text-neutral-foreground" dateTime={event.at}>
-                {new Date(event.at).toLocaleString()}
-              </time>
-            </li>
-          ))}
-        </ol>
-        <details className="border-t border-border pt-3">
-          <summary className="cursor-pointer font-medium hover:underline">Error budget burn details</summary>
-          <p className="my-2 text-xs text-neutral-foreground">
-            1× is the planned rate. Each row shows the windows ending at that transition.
-          </p>
-          {item.timeline.map((event) => (
-            <div key={event.action} className="flex flex-wrap gap-x-4 gap-y-1 py-1 text-xs">
-              <span>{actions[event.action]} · {event.requests_5m.toLocaleString()} requests in 5m</span>
-              {Object.entries(event.rates).map(([minutes, value]) => (
-                <span key={minutes} className="font-mono">
-                  {minutes}m {value == null ? "—" : value.toFixed(1) + "×"}
-                </span>
+      </div>
+      <details className="group mt-2">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 rounded text-xs focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
+          <span className="text-neutral-foreground">
+            {item.resolved_at ? "Duration" : "Time since opening"} ·{" "}
+            {opening ? elapsed(opening.at, item.resolved_at ? Date.parse(item.resolved_at) : asOf) : "—"}
+          </span>
+          {!!item.related_issues?.length && (
+            <span className="text-neutral-foreground">
+              {item.related_issues.length} related {item.related_issues.length === 1 ? "issue" : "issues"}
+            </span>
+          )}
+          <span className="ml-auto inline-flex items-center gap-1 py-1 font-medium hover:underline">
+            Details
+            <span className="sr-only"> for {item.service}</span>
+            <ChevronDown size={14} aria-hidden="true" className="group-open:rotate-180" />
+          </span>
+        </summary>
+        <div className="mt-3 space-y-3 border-t border-border pt-3">
+          <dl className="flex flex-wrap gap-x-8 gap-y-2">
+            <div>
+              <dt className="text-xs text-neutral-foreground">Affected requests · 5 minutes</dt>
+              <dd className="mt-1 font-mono font-medium">
+                {affected === null ? "No data" : `${affected.toLocaleString()} of ${total.toLocaleString()}`}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-neutral-foreground">Recovery</dt>
+              <dd className="mt-1 font-mono font-medium">
+                {paused ? "Checks paused" : `${item.healthy_checks}/${required} healthy checks`}
+              </dd>
+            </div>
+          </dl>
+          <ol aria-label="Incident timeline" className="space-y-2 border-t border-border pt-3">
+            {item.timeline.map((event) => (
+              <li key={event.action} className="flex flex-wrap items-baseline gap-x-3">
+                <span className="font-medium">{actions[event.action]}</span>
+                <time className="font-mono text-xs text-neutral-foreground" dateTime={event.at}>
+                  {new Date(event.at).toLocaleString()}
+                </time>
+              </li>
+            ))}
+          </ol>
+          {item.related_issues?.length > 0 && (
+            <div className="flex flex-wrap gap-x-4 gap-y-2 border-t border-border pt-3">
+              <span className="text-neutral-foreground">Related issues · 5 minutes before opening</span>
+              {item.related_issues.map((issue) => (
+                <Link
+                  key={issue.id}
+                  className="inline-flex items-center gap-1 font-medium underline underline-offset-4"
+                  to={routes.issues.path + search + "&id=" + encodeURIComponent(issue.id)}
+                >
+                  {issue.title} · {issue.requests.toLocaleString()} {issue.requests === 1 ? "request" : "requests"}
+                  <ArrowUpRight size={14} aria-hidden="true" />
+                </Link>
               ))}
             </div>
-          ))}
-        </details>
-      </div>
-      {item.related_issues?.length > 0 && (
-        <div className="card-footer flex-wrap gap-x-4 gap-y-2 text-sm">
-          <span className="text-neutral-foreground">Related issues · 5m before opening</span>
-          {item.related_issues.map((issue) => (
-            <Link
-              key={issue.id}
-              className="inline-flex items-center gap-1 font-medium underline underline-offset-4"
-              to={routes.issues.path + search + "&id=" + encodeURIComponent(issue.id)}
-            >
-              {issue.title} · {issue.requests.toLocaleString()} {issue.requests === 1 ? "request" : "requests"}
-              <ArrowUpRight size={14} aria-hidden="true" />
-            </Link>
-          ))}
+          )}
         </div>
-      )}
+      </details>
     </article>
   );
 }
@@ -220,7 +214,7 @@ export default function Incidents() {
           <EmptyState icon={Siren} title={`No ${status} incidents`}>
             <p>
               {status === "active"
-                ? "Incidents open when a service burns its error budget too quickly across both alert windows."
+                ? "Incidents appear here when a service has sustained failures or slow requests."
                 : status === "paused"
                   ? "Open incidents pause while their service is inactive."
                   : "Incidents move here after consecutive healthy checks."}
