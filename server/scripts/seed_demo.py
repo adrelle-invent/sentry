@@ -173,6 +173,7 @@ async def seed_incidents(db, service, owner, end, objective):
                 event_type="notification.in_app",
                 status=OutboxStatus.published,
                 payload={
+                    "incident_id": str(changed.id),
                     "kind": "recovery"
                     if changed.resolved_at
                     else "degradation",

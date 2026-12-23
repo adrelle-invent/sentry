@@ -203,7 +203,9 @@ test.describe("console", () => {
     await expect(
       page.getByRole("button", { name: "Expand sidebar" }),
     ).toHaveAttribute("aria-expanded", "false");
-    await page.getByRole("link", { name: "View alerts" }).click();
+    await page.getByRole("button", { name: "Notifications" }).click();
+    await expect(page.getByText("No notifications yet")).toBeVisible();
+    await page.getByRole("link", { name: "View all alerts" }).click();
     await expect(page.locator("h1")).toHaveText("Alerts");
   });
 });
@@ -502,5 +504,68 @@ test.describe("workspace recovery", () => {
     await page.getByRole("button", { name: "Retry" }).click();
     await expect(page.getByRole("button", { name: "Edit Olivia Lee" })).toBeVisible();
     expect(navigations).toEqual([]);
+  });
+});
+
+test.describe("notification bell", () => {
+  test.use({ signedIn: true });
+  test("receives live updates and preserves unread state across reloads", async ({ page }) => {
+    const items = [
+      { id: "n2", kind: "recovery", message: "Checkout recovered", created_at: "2026-02-03T02:00:00Z" },
+      { id: "n1", kind: "degradation", message: "Search is slow", created_at: "2026-02-03T01:00:00Z" },
+    ];
+    const read = new Set<string>();
+    await page.route("**/api/v1/notifications", (route) => route.fulfill({ json: {
+      items: items.map(item => ({ ...item, read_at: read.has(item.id) ? item.created_at : null })),
+      unread_count: items.length - read.size,
+    } }));
+    await page.route("**/api/v1/notifications/n2/read", (route) => {
+      read.add("n2");
+      return route.fulfill({ json: { updated: 1 } });
+    });
+    await page.route("**/api/v1/notifications/read-all", (route) => {
+      items.forEach(item => read.add(item.id));
+      return route.fulfill({ json: { updated: 2 } });
+    });
+    let sendSignal!: () => void;
+    const signal = new Promise<void>((resolve) => { sendSignal = resolve; });
+    await page.route("**/api/v1/notifications/stream", async (route) => {
+      await signal;
+      await route.fulfill({ contentType: "text/event-stream", body: "data: changed\n\n" });
+    });
+    await page.goto("/dashboard");
+    const bell = page.getByRole("button", { name: /^Notifications/ });
+    const popup = page.getByRole("dialog", { name: "Recent notifications" });
+    await expect(bell).toHaveAccessibleName("Notifications, 2 unread");
+    await bell.click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(popup.getByText("Checkout recovered")).toBeVisible();
+    await expect(popup.getByText("Search is slow")).toBeVisible();
+    await expect(bell).toHaveAccessibleName("Notifications, 2 unread");
+    const entry = popup.getByRole("button", { name: /Checkout recovered/ });
+    await expect(popup.getByRole("link", { name: "View incidents: Checkout recovered" })).toBeVisible();
+    await entry.click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(bell).toHaveAccessibleName("Notifications, 1 unread");
+    await bell.click();
+    await expect(popup).toBeHidden();
+    items.unshift({ ...items[0], id: "n3", kind: "regression", message: "Timeout returned" });
+    sendSignal();
+    await expect(bell).toHaveAccessibleName("Notifications, 2 unread");
+    await page.reload();
+    await expect(bell).toHaveAccessibleName("Notifications, 2 unread");
+    await page.setViewportSize({ width: 375, height: 700 });
+    await bell.press("Enter");
+    await expect(popup.getByText("Timeout returned")).toBeInViewport();
+    await expect(popup).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await expect(popup).toBeHidden();
+    await expect(bell).toBeFocused();
+    await bell.click();
+    await popup.getByText("Mark all as read").click();
+    await expect(bell).toHaveAccessibleName("Notifications");
+    await popup.getByRole("link", { name: "View issues" }).click();
+    await expect(page).toHaveURL(/\/issues$/);
+    await expect(popup).toBeHidden();
   });
 });

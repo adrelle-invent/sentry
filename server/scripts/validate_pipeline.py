@@ -310,8 +310,17 @@ async def main():
             )
             assert (
                 await db.scalar(select(func.count()).select_from(OutboxEvent))
-                == 2
+                == 3
             )
+            transition = (
+                await db.scalars(
+                    select(OutboxEvent).where(
+                        OutboxEvent.event_type == "notification.transition"
+                    )
+                )
+            ).one()
+            assert transition.payload["kind"] == "new_issue"
+            assert transition.payload["issue_id"] == str(issue.id)
         metric = (await client.get("events/reliability")).json()
         assert metric["percent"] == 0 and metric["meets_target"] is False, (
             metric

@@ -128,8 +128,9 @@ const data: Record<string, unknown> = {
     first_seen_at: now,
   },
   notifications: {
+    unread_count: 0,
     items: [],
-    preferences: { degradation: prefs, recovery: prefs, regression: prefs },
+    preferences: { new_issue: prefs, degradation: prefs, recovery: prefs, regression: prefs },
   },
   events: {
     items: [
@@ -161,6 +162,7 @@ export const test = base.extend<{ signedIn: boolean }>({
       const key = new URL(route.request().url()).pathname.slice(
         "/api/v1/".length,
       );
+      if (key === "notifications/stream") return route.fulfill({ status: 204 });
       if (!Object.hasOwn(data, key)) {
         errors.push("Unexpected request " + key);
         return route.abort();

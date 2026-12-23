@@ -12,6 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from core.config import settings
 from core.mail import deliver
 from modules.telemetry.models.outbox import OutboxEvent, OutboxStatus
+from modules.telemetry.services.inbox_stream import notify
 from modules.users.models import User
 
 
@@ -25,6 +26,7 @@ class Preferences(BaseModel):
     model_config = ConfigDict(extra="forbid")
     degradation: Channels = Channels(email=True)
     recovery: Channels = Channels()
+    new_issue: Channels = Channels()
     regression: Channels = Channels()
 
 
@@ -32,18 +34,33 @@ def configured():
     return bool(settings.SMTP_HOST and settings.SMTP_FROM)
 
 
-def enqueue(db, workspace_id: UUID, transition: str, kind: str, message: str):
+def enqueue(
+    db,
+    workspace_id: UUID,
+    transition: str,
+    kind: str,
+    message: str,
+    *,
+    issue_id: UUID | None = None,
+    incident_id: UUID | None = None,
+):
+    payload = {"kind": kind, "message": message}
+    if issue_id:
+        payload["issue_id"] = str(issue_id)
+    if incident_id:
+        payload["incident_id"] = str(incident_id)
     db.add(
         OutboxEvent(
             workspace_id=workspace_id,
             event_type="notification.transition",
             delivery_key=transition,
-            payload={"kind": kind, "message": message},
+            payload=payload,
         )
     )
 
 
 async def fanout(factory, job):
+    recipients = []
     async with factory.begin() as db:
         users = await db.execute(
             select(User.id, User.notification_preferences).where(
@@ -62,6 +79,8 @@ async def fanout(factory, job):
                 if not enabled or (channel == "email" and not configured()):
                     continue
                 inbox = channel == "in_app"
+                if inbox:
+                    recipients.append(uid)
                 rows.append(
                     dict(
                         workspace_id=job.workspace_id,
@@ -81,6 +100,7 @@ async def fanout(factory, job):
                     rows.clear()
         if rows:
             await save(db, rows)
+    await notify(job.workspace_id, recipients)
 
 
 async def save(db, rows):

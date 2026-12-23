@@ -19,6 +19,7 @@ from modules.telemetry.outbox_worker import (
     dispatch_once,
     prune_published,
 )
+from modules.telemetry.services.inbox_stream import changes
 from modules.telemetry.services.notifications import enqueue, fanout
 from modules.tenancy.models import Workspace
 from modules.users.models import User
@@ -54,6 +55,17 @@ async def main():
             db.add(user)
             return user
 
+        # The preceding migration rollback deletes all prior notification jobs.
+        issue_id = uuid4()
+        enqueue(
+            db,
+            owner.workspace_id,
+            "test:issue",
+            "new_issue",
+            "New issue",
+            issue_id=issue_id,
+        )
+    async with factory.begin() as db:
         viewer = member(owner.workspace_id)
         foreign = member(other.id)
         member(owner.workspace_id, False)
@@ -98,6 +110,8 @@ async def main():
                 "recovery",
                 "Service recovered",
             )
+        stream = changes(viewer.workspace_id, viewer.id)
+        assert "changed" in await asyncio.wait_for(anext(stream), 3)
         while await dispatch_once(factory, "notification.transition", None):
             pass
         async with factory() as db:
@@ -106,17 +120,36 @@ async def main():
                     OutboxEvent.delivery_key == "test:degradation"
                 )
             )
+        assert "changed" in await asyncio.wait_for(anext(stream), 3)
+        await stream.aclose()
         await fanout(factory, job)
         assert [i["message"] for i in (await inbox())["items"]] == [
             "Service recovered"
         ]
+        assert (await inbox())["unread_count"] == 1
+        path = f"notifications/{(await inbox())['items'][0]['id']}/read"
         login(owner)
+        assert (await client.put(path)).json()["updated"] == 0
+        login(viewer)
+        assert (await client.put(path)).json()["updated"] == 1
+        assert (await client.put(path)).json()["updated"] == 0
+        assert (await inbox())["unread_count"] == 0
+        assert (await inbox())["items"][0]["read_at"]
+        login(owner)
+        count = (await inbox())["unread_count"]
+        assert count > 0
+        assert (await client.put("notifications/read-all")).json()[
+            "updated"
+        ] == count
+        assert (await inbox())["unread_count"] == 0
         items = (await inbox())["items"]
         assert sum(i["message"] == "Service degraded" for i in items) == 1
+        assert any(i["issue_id"] == str(issue_id) for i in items)
         assert {i["kind"] for i in items} == {
             "degradation",
             "recovery",
             "regression",
+            "new_issue",
         }
         async with factory() as db:
             jobs = (

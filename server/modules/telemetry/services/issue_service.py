@@ -86,12 +86,12 @@ def group_events(events: Sequence[Event]) -> dict[GroupKey, list[Event]]:
 
 async def lock_issues(
     db: AsyncSession, groups: dict[GroupKey, list[Event]]
-) -> tuple[dict[GroupKey, Issue], dict[UUID, int]]:
+) -> tuple[dict[GroupKey, Issue], dict[UUID, int], dict[UUID, str]]:
     # Lock services in a consistent order before reading issue numbers or counts.
     # NO KEY UPDATE allows the ingestion worker's foreign-key checks to proceed.
     pairs = {(w, s) for w, s, _ in groups}
-    await db.execute(
-        select(Service.id)
+    locked = await db.execute(
+        select(Service.id, Service.name)
         .where(tuple_(Service.workspace_id, Service.id).in_(pairs))
         .order_by(Service.id)
         .with_for_update(key_share=True)
@@ -117,7 +117,7 @@ async def lock_issues(
             .group_by(Issue.service_id)
         )
         numbers = dict(rows.all())
-    return by_key, numbers
+    return by_key, numbers, dict(locked.all())
 
 
 type Candidate = tuple[Issue, datetime, datetime]
@@ -166,6 +166,7 @@ async def queue_alerts(
                 f"issue:{issue.id}:{issue.version}",
                 "regression",
                 f"Issue #{issue.issue_number} reopened after five occurrences in ten minutes.",
+                issue_id=issue.id,
             )
             alerts[issue.id] = issue
     # A regression and a lifetime threshold in one batch share an alert.
@@ -212,7 +213,7 @@ class IssueService:
         if not events:
             return summary
         groups = group_events(events)
-        by_key, numbers = await lock_issues(db, groups)
+        by_key, numbers, names = await lock_issues(db, groups)
         candidates = []
         alerts = {}
         for key, batch in groups.items():
@@ -242,6 +243,14 @@ class IssueService:
                     severity="critical" if fatal else "medium",
                 )
                 db.add(issue)
+                enqueue(
+                    db,
+                    workspace,
+                    f"issue:{issue.id}:created",
+                    "new_issue",
+                    f"{names[service]} · New issue #{issue.issue_number} · {issue.severity}",
+                    issue_id=issue.id,
+                )
                 summary["created_issues"] += 1
             else:
                 summary["updated_issues"] += 1

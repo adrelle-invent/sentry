@@ -1,16 +1,18 @@
+import NotificationList from "@/components/NotificationList";
 import LoadError from "@/components/LoadError";
 import EmptyState from "@/components/EmptyState";
 import { Bell } from "lucide-react";
 import Loading from "@/components/Loading";
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { api, type Inbox, type NotificationKind, type Preferences } from "@/lib/api";
-import { ApiError } from "@/lib/http";
+import { useState } from "react";
+import { Link, useOutletContext } from "react-router-dom";
+import { api, type NotificationKind, type Preferences } from "@/lib/api";
+import type { InboxState } from "@/lib/useInbox";
 import { routes } from "@/routes/manifest";
 
 const labels = {
   degradation: "Incident opened or escalated",
   recovery: "Incident resolved",
+  new_issue: "New issue",
   regression: "Resolved issue returned",
 };
 
@@ -43,35 +45,11 @@ export function Channels({ preferences, change }: {
 }
 
 export default function PersonalAlerts() {
-  const [inbox, setInbox] = useState<Inbox>();
+  const state = useOutletContext<InboxState>();
+  const { inbox, setInbox, failed, signedOut } = state;
   const [draft, setDraft] = useState<Preferences>();
-  const [signedOut, setSignedOut] = useState(false);
-  const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState("");
-
-  useEffect(() => {
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    async function refresh() {
-      try {
-        const data = await api.inbox();
-        if (stopped) return;
-        setInbox(data);
-        setFailed(false);
-      } catch (error) {
-        if (stopped) return;
-        if (error instanceof ApiError && error.status === 401) {
-          setSignedOut(true);
-          return;
-        }
-        setFailed(true);
-      }
-      timer = setTimeout(refresh, 30000);
-    }
-    void refresh();
-    return () => { stopped = true; clearTimeout(timer); };
-  }, []);
 
   async function save() {
     if (!draft) return;
@@ -99,26 +77,13 @@ export default function PersonalAlerts() {
       <section className="card">
         <header className="card-header">
           <h2 className="card-title">Your alerts</h2>
-          <p className="card-description">Latest 50 notifications · Updates every 30 seconds</p>
+          <p className="card-description">Latest 50 notifications · Updates automatically</p>
         </header>
         <div className="card-content divide-y divide-border">
           {failed && <LoadError title="Couldn’t refresh alerts" detail="Retrying automatically in 30 seconds." />}
           {!inbox && !failed && <Loading label="Loading alerts…" variant="inline" />}
-          {inbox?.items.length === 0 && <EmptyState icon={Bell} title="No personal alerts yet">Choose which incident and regression updates to receive in your preferences.</EmptyState>}
-          {inbox?.items.map((item) => (
-            <article key={item.id} className="py-3 space-y-1 text-sm">
-              <div className="flex flex-wrap items-center gap-2">
-                <Link className="badge badge-neutral capitalize"
-                  to={item.kind === "regression" ? routes.issues.path : routes.incidents.path}>
-                  {item.kind}
-                </Link>
-                <time className="card-description" dateTime={item.created_at}>
-                  {new Date(item.created_at).toLocaleString()}
-                </time>
-              </div>
-              <p className="break-words">{item.message}</p>
-            </article>
-          ))}
+          {inbox?.items.length === 0 && <EmptyState icon={Bell} title="No personal alerts yet">Choose which incident and issue updates to receive in your preferences.</EmptyState>}
+          <NotificationList state={state} />
         </div>
       </section>
       {!inbox && !failed && <Loading label="Loading preferences…" />}

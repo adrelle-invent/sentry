@@ -84,12 +84,13 @@ export interface AuditIssue {
   timestamp: string;
 }
 
-export type NotificationKind = "degradation" | "recovery" | "regression";
+export type NotificationKind = "degradation" | "recovery" | "regression" | "new_issue";
 export type Preferences = Record<NotificationKind, { in_app: boolean; email: boolean }>;
 export interface Inbox {
+  unread_count: number;
   preferences: Preferences;
   email_available: boolean;
-  items: { id: string; created_at: string; kind: NotificationKind; message: string }[];
+  items: { id: string; created_at: string; kind: NotificationKind; message: string; read_at: string | null; issue_id?: string | null; incident_id?: string | null }[];
 }
 
 export interface Alert {
@@ -320,6 +321,10 @@ export const api = {
     fetchApi<{ accepted: boolean }>("/auth/resend-verification", { method: "POST", body: { token } }),
   verifyEmail: (token: string) =>
     fetchApi<{ verified: boolean }>("/auth/verify-email", { method: "POST", body: { token } }),
+  readNotifications: (id?: string) => fetchApi<{ updated: number }>(
+    id ? "/notifications/" + encodeURIComponent(id) + "/read" : "/notifications/read-all",
+    { method: "PUT" },
+  ),
   inbox: () => fetchApi<Inbox>("/notifications"),
   savePreferences: (body: Preferences) =>
     fetchApi<Preferences>("/notifications/preferences", { method: "PUT", body }),

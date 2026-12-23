@@ -186,4 +186,5 @@ async def evaluate_minute(
                     f"incident:{changed.id}:{action}",
                     "recovery" if action == "resolved" else "degradation",
                     f"{service.name} ({service.environment.value}) · {objective} incident {action} · {changed.severity} · target {changed.target}%",
+                    incident_id=changed.id,
                 )

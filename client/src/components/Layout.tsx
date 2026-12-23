@@ -1,6 +1,8 @@
+import NotificationBell from "./NotificationBell";
+import { useInbox } from "@/lib/useInbox";
 import SignOutButton from "./SignOutButton";
 import { useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { Dialog } from "radix-ui";
 import {
   Bell,
@@ -165,6 +167,7 @@ function MobileMenu() {
 }
 
 export default function Layout() {
+  const inbox = useInbox();
   const location = useLocation();
   const current = navigation.find((item) => item.to === location.pathname);
   const [compact, setCompact] = useState(false);
@@ -206,13 +209,7 @@ export default function Layout() {
             <span className="font-medium">{current?.label}</span>
           </div>
           <div className="ml-auto flex items-center gap-2 min-w-0">
-            <Link
-              className="button button-ghost button-icon"
-              to={routes.alerts.path}
-              aria-label="View alerts"
-            >
-              <Bell size={17} />
-            </Link>
+            <NotificationBell state={inbox} />
           </div>
         </header>
         <main
@@ -222,7 +219,7 @@ export default function Layout() {
           key={location.pathname}
         >
           <div className="mx-auto max-w-7xl">
-            <Outlet />
+            <Outlet context={inbox} />
           </div>
         </main>
       </div>

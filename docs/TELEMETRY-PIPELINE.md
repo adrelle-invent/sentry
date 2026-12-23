@@ -174,7 +174,14 @@ Users manage preferences in Alerts. `PUT /api/v1/notifications/preferences` repl
 | --- | --- | --- |
 | Incident opens or escalates | On | On |
 | Incident resolves | On | Off |
+| New issue group created | On | Off |
 | Issue automatically reopens | On | Off |
+
+Each new issue group generates one notification. Repeated events in an open group do not generate another personal alert. New notifications link to their incident or issue.
+
+The bell and Alerts page share the latest 50 entries from `GET /api/v1/notifications`. The unread count includes all retained entries for the signed-in user. Opening the inbox leaves the count unchanged. Selecting a message marks it read in place. The arrow marks it read and opens its destination. Use `PUT /api/v1/notifications/{item_id}/read` or `PUT /api/v1/notifications/read-all` to persist read state.
+
+After a delivery or read commits, Redis signals the recipient’s authenticated `GET /api/v1/notifications/stream` connection. The browser refreshes from PostgreSQL on each signal, on reconnect and every 30 seconds while visible. The stream reconnects every five minutes to recheck credentials. Run the outbox worker to deliver new notifications.
 
 Configure `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_FROM` and any required credentials for STARTTLS. Without SMTP, new transitions skip email and receive no backfill. The outbox rechecks recipient eligibility. A crash after provider acceptance may cause duplicate email.
 

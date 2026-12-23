@@ -70,7 +70,9 @@ async def test_issue_service_audit_creates_issue_and_queues_alert():
     db = AsyncMock()
     numbers = MagicMock()
     numbers.all.return_value = [(svc_id, 4)]
-    db.execute.side_effect = [events_res, None, numbers]
+    locked = MagicMock()
+    locked.all.return_value = [(svc_id, "Checkout")]
+    db.execute.side_effect = [events_res, locked, numbers]
     db.scalars.return_value = []
     db.add = MagicMock()
     service = IssueService()
@@ -84,7 +86,11 @@ async def test_issue_service_audit_creates_issue_and_queues_alert():
         "alerts_queued": 1,
     }
     added_issue = db.add.call_args_list[0].args[0]
-    alert = db.add.call_args_list[1].args[0]
+    job = db.add.call_args_list[1].args[0]
+    assert job.event_type == "notification.transition"
+    assert job.payload["kind"] == "new_issue"
+    assert job.payload["issue_id"] == str(added_issue.id)
+    alert = db.add.call_args_list[2].args[0]
     assert alert.event_type == "issue.alert" and alert.payload[
         "issue_id"
     ] == str(added_issue.id)
