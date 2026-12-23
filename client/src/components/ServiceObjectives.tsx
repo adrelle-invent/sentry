@@ -37,10 +37,15 @@ function ServiceRow({
   const { current, name, environment, objectives = defaults } = service;
   const status = compliance(current);
   const used = current.budget_used_percent;
+  const remaining = used === null ? null : Math.max(0, 100 - used);
   return (
     <div className="grid grid-cols-2 gap-4 px-5 py-4 text-sm lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto] lg:items-center">
       <div className="min-w-0">
-        <h3 className="text-sm font-semibold break-words">{name}</h3>
+        <h3 className="text-sm font-semibold break-words">
+          <Link className="hover:underline underline-offset-4" to={routes.reports.path + "?service_id=" + encodeURIComponent(service.service_id)}>
+            {name} <ArrowUpRight className="inline" size={14} aria-hidden="true" />
+          </Link>
+        </h3>
         <span className="text-xs text-neutral-foreground">
           {environment} · {current.requests.toLocaleString()} requests
         </span>
@@ -67,19 +72,19 @@ function ServiceRow({
       </div>
       <div className="max-lg:col-span-2">
         <span className="lg:hidden text-xs text-neutral-foreground">
-          Error budget used
+          Success budget left
         </span>
         <p className="font-medium tabular-nums">
-          {used === null ? "—" : used.toFixed(1) + "%"}
+          {remaining === null ? "—" : remaining.toFixed(1) + "%"}
         </p>
         <div
           className="mt-2 h-1.5 rounded-full bg-muted overflow-hidden"
           aria-hidden="true"
         >
-          {used !== null && (
+          {remaining !== null && (
             <div
-              className={used > 100 ? "h-full bg-danger" : "h-full bg-primary"}
-              style={{ width: Math.min(100, used) + "%" }}
+              className={remaining < 10 ? "h-full bg-danger" : "h-full bg-primary"}
+              style={{ width: remaining + "%" }}
             />
           )}
         </div>
@@ -93,15 +98,14 @@ function ServiceRow({
   );
 }
 
-export default function ServiceObjectives({
+export function DashboardMetrics({
   report,
   activeIncidents,
 }: {
   report: Report;
   activeIncidents: number | string;
 }) {
-  const user = useSession();
-  const { services, current } = report;
+  const { services } = report;
   const count = (label: string) =>
     services.filter((s) => compliance(s.current) === label).length;
   const below = count("Below target");
@@ -135,77 +139,81 @@ export default function ServiceObjectives({
       tone: activeIncidents ? "text-warning" : undefined,
     },
   ];
+  return <MetricGrid cards={cards} />;
+}
+
+export default function ServiceObjectives({ report }: { report: Report }) {
+  const user = useSession();
+  const { services, current } = report;
+  const missing = services.some((s) => compliance(s.current) === "No data");
   return (
-    <>
-      <MetricGrid cards={cards} />
-      <section className="card">
-        <header className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b">
-          <div>
-            <h2 className="card-title">Service objectives</h2>
-            <p className="card-description">
-              {current.requests.toLocaleString()} eligible requests ·{" "}
-              {current.failures.toLocaleString()} server failures
-            </p>
+    <section className="card">
+      <header className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b">
+        <div>
+          <h2 className="card-title">Service objectives · 30 days</h2>
+          <p className="card-description">
+            {current.requests.toLocaleString()} eligible requests ·{" "}
+            {current.failures.toLocaleString()} server failures
+          </p>
+        </div>
+        <Link
+          className="button button-outline button-sm"
+          to={routes.reports.path}
+        >
+          View reports <ArrowUpRight size={14} />
+        </Link>
+      </header>
+      {!services.length ? (
+        <div className="p-5 space-y-3 text-sm">
+          <p>
+            Register a service to track request success and latency against
+            its objectives.
+          </p>
+          {canManage(user) ? (
+            <Link to={routes.settings.path} className="button button-primary">
+              Set up services
+            </Link>
+          ) : (
+            <p>Ask your workspace administrator to add a service.</p>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="hidden lg:grid grid-cols-[1.4fr_1fr_1fr_1fr_auto] gap-4 px-5 py-2 bg-muted/50 text-xs font-medium text-neutral-foreground">
+            <span>Service</span>
+            <span>Request success</span>
+            <span>Within {report.objectives.latency_ms} ms</span>
+            <span>Success budget left</span>
+            <span className="w-28 text-center">SLO status</span>
           </div>
-          <Link
-            className="button button-outline button-sm"
-            to={routes.reports.path}
+          <div
+            tabIndex={services.length > 3 ? 0 : undefined}
+            role="region"
+            aria-label="Service performance"
+            className={`divide-y divide-border ${services.length > 3 ? "max-h-96 overflow-y-auto" : ""}`}
           >
-            View reports <ArrowUpRight size={14} />
-          </Link>
-        </header>
-        {!services.length ? (
-          <div className="p-5 space-y-3 text-sm">
-            <p>
-              Register a service to track request success and latency against
-              its objectives.
-            </p>
-            {canManage(user) ? (
-              <Link to={routes.settings.path} className="button button-primary">
-                Set up services
-              </Link>
-            ) : (
-              <p>Ask your workspace administrator to add a service.</p>
-            )}
+            {[...services]
+              .sort(
+                (a, b) =>
+                  Number(compliance(b.current) === "Below target") -
+                  Number(compliance(a.current) === "Below target"),
+              )
+              .map((service) => (
+                <ServiceRow
+                  key={service.service_id}
+                  service={service}
+                  defaults={report.objectives}
+                />
+              ))}
           </div>
-        ) : (
-          <>
-            <div className="hidden lg:grid grid-cols-[1.4fr_1fr_1fr_1fr_auto] gap-4 px-5 py-2 bg-muted/50 text-xs font-medium text-neutral-foreground">
-              <span>Service</span>
-              <span>Request success</span>
-              <span>Within {report.objectives.latency_ms} ms</span>
-              <span>Error budget used</span>
-              <span className="w-28 text-center">SLO status</span>
-            </div>
-            <div
-              tabIndex={services.length > 3 ? 0 : undefined}
-              role="region"
-              aria-label="Service performance"
-              className={`divide-y divide-border ${services.length > 3 ? "max-h-96 overflow-y-auto" : ""}`}
-            >
-              {[...services]
-                .sort(
-                  (a, b) =>
-                    Number(compliance(b.current) === "Below target") -
-                    Number(compliance(a.current) === "Below target"),
-                )
-                .map((service) => (
-                  <ServiceRow
-                    key={service.service_id}
-                    service={service}
-                    defaults={report.objectives}
-                  />
-                ))}
-            </div>
-            {missing > 0 && (
-              <p className="text-sm px-5 py-3 border-t text-neutral-foreground">
-                Services need eligible HTTP request completions before SLOs can
-                be evaluated.
-              </p>
-            )}
-          </>
-        )}
-      </section>
-    </>
+          {missing && (
+            <p className="text-sm px-5 py-3 border-t text-neutral-foreground">
+              Services need eligible HTTP request completions before SLOs can
+              be evaluated.
+            </p>
+          )}
+        </>
+      )}
+    </section>
   );
 }

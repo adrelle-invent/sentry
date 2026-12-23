@@ -1,6 +1,6 @@
 import EmptyState from "@/components/EmptyState";
 import { ArrowUpRight, ChevronDown, Siren } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { routes } from "@/routes/manifest";
 import Loading from "@/components/Loading";
 import PageHeader from "@/components/PageHeader";
@@ -29,6 +29,11 @@ export function Timeline({
   asOf: number;
   paused?: boolean;
 }) {
+  const { hash } = useLocation();
+  const selected = hash === "#" + item.id;
+  useEffect(() => {
+    if (selected) document.getElementById(item.id)?.scrollIntoView({ block: "center" });
+  }, [selected, item.id]);
   const search = "?" + new URLSearchParams({ service_id: item.service_id });
   const latency = item.objective === "latency";
   const opening = item.timeline.find((event) => event.action === "opened");
@@ -41,7 +46,7 @@ export function Timeline({
     : item.healthy_checks ? "Recovering" : "Active";
 
   return (
-    <article className="card gap-0 p-4 text-sm">
+    <article id={item.id} className="card gap-0 p-4 text-sm target:ring-2 target:ring-primary">
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="card-title flex flex-wrap items-center gap-x-2">
@@ -74,7 +79,7 @@ export function Timeline({
           </p>
         )}
       </div>
-      <details className="group mt-2">
+      <details open={selected} className="group mt-2">
         <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 rounded text-xs focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
           <span className="text-neutral-foreground">
             {item.resolved_at ? "Duration" : "Time since opening"} ·{" "}
