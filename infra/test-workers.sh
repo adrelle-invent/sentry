@@ -48,6 +48,7 @@ run_api sh -ec 'alembic upgrade head
         alembic downgrade 8d9feca97ac7
         alembic upgrade head
         python -m scripts.validate_pipeline'
+run_api python -m scripts.validate_request_metrics
 
 # A rollback must merge all counters even when different writers shared a minute.
 snapshot(){
