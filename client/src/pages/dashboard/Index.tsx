@@ -13,10 +13,10 @@ export function Overview(report: Snapshot) {
   const { incidents, issues } = report;
   return (
     <>
-      <DashboardMetrics report={report} activeIncidents={report.incident_count} />
-      {incidents.length > 0 && (
-        <section className="card">
-          <header className="flex items-center justify-between px-5 py-3 border-b">
+      <DashboardMetrics report={report} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className="card min-w-0 gap-0">
+          <header className="flex items-center flex-wrap justify-between px-5 py-3 border-b">
             <h2 className="card-title">Active incidents</h2>
             <Link
               className="button button-ghost button-sm"
@@ -26,10 +26,11 @@ export function Overview(report: Snapshot) {
             </Link>
           </header>
           <div className="px-5 py-2 divide-y divide-border">
+            {!incidents.length && <p className="py-3 text-sm text-neutral-foreground">No active incidents.</p>}
             {incidents.map((item) => (
               <Link
                 to={routes.incidents.path + "#" + item.id}
-                className="flex flex-wrap gap-2 justify-between items-center py-3 hover:text-primary"
+                className="flex flex-wrap gap-2 justify-between items-center py-2.5 hover:text-primary"
                 key={item.id}
               >
                 <div className="min-w-0">
@@ -49,41 +50,42 @@ export function Overview(report: Snapshot) {
             ))}
           </div>
         </section>
-      )}
-      <ServiceObjectives report={report} />
-      <section className="card">
-        <header className="flex items-center justify-between px-5 py-3 border-b">
-          <h2 className="card-title">Recent open issues</h2>
-          <Link
-            className="button button-ghost button-sm"
-            to={routes.issues.path + "?status=open"}
-          >
-            View issues <ArrowUpRight size={14} />
-          </Link>
-        </header>
-        <div className="px-5 py-2 divide-y divide-border">
-          {!issues.length && (
-            <p className="text-sm text-neutral-foreground">No open issues.</p>
-          )}
-          {issues.map((item) => (
+
+        <section className="card min-w-0 gap-0">
+          <header className="flex items-center flex-wrap justify-between px-5 py-3 border-b">
+            <h2 className="card-title">Recent open issues</h2>
             <Link
-              to={routes.issues.path + "?id=" + encodeURIComponent(item.id)}
-              key={item.id}
-              className="flex items-center gap-3 py-3 hover:text-primary"
+              className="button button-ghost button-sm"
+              to={routes.issues.path + "?status=open"}
             >
-              <span
-                className={`badge ${item.severity === "CRI" ? "badge-danger" : "badge-neutral"}`}
-              >
-                {item.severity}
-              </span>
-              <span className="truncate text-sm font-medium">
-                {item.title}
-              </span>
-              <ArrowUpRight className="ml-auto shrink-0" size={14} />
+              View issues <ArrowUpRight size={14} />
             </Link>
-          ))}
-        </div>
-      </section>
+          </header>
+          <div className="px-5 py-2 divide-y divide-border">
+            {!issues.length && (
+              <p className="text-sm text-neutral-foreground">No open issues.</p>
+            )}
+            {issues.map((item) => (
+              <Link
+                to={routes.issues.path + "?id=" + encodeURIComponent(item.id)}
+                key={item.id}
+                className="flex items-center gap-3 py-2.5 hover:text-primary"
+              >
+                <span
+                  className={`badge ${item.severity === "CRI" ? "badge-danger" : "badge-neutral"}`}
+                >
+                  {item.severity}
+                </span>
+                <span className="truncate text-sm font-medium">
+                  {item.title}
+                </span>
+                <ArrowUpRight className="ml-auto shrink-0" size={14} />
+              </Link>
+            ))}
+          </div>
+        </section>
+      </div>
+      <ServiceObjectives report={report} />
     </>
   );
 }
@@ -96,7 +98,11 @@ export default function Dashboard() {
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
+    let pending = false;
     function load() {
+      clearTimeout(timer);
+      if (document.hidden || pending) return;
+      pending = true;
       api.getOverview()
         .then((data) => {
           if (active) {
@@ -109,12 +115,15 @@ export default function Dashboard() {
         })
         .finally(() => {
           if (!active) return;
+          pending = false;
           setBusy(false);
           timer = setTimeout(load, 60_000);
         });
     }
     load();
+    document.addEventListener("visibilitychange", load);
     return () => {
+      document.removeEventListener("visibilitychange", load);
       clearTimeout(timer);
       active = false;
     };

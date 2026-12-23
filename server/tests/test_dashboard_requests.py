@@ -278,7 +278,7 @@ async def test_empty_dashboard_overview(dashboard):
     response = await client.get("dashboard/overview")
     assert response.status_code == 200
     assert response.json() == {
-        "current": {"requests": 0, "failures": 0},
+        "current": {"requests": 0, "failures": 0, "slow_requests": 0},
         "services": [],
         "evaluated_at": None,
         "incidents": [],

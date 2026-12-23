@@ -1,210 +1,103 @@
-import MetricGrid from "@/components/MetricGrid";
-import { compliance } from "@/lib/compliance";
+import { ArrowUpRight, Clock3, Server, Siren, Target } from "lucide-react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, Target, Activity, Siren, Server } from "lucide-react";
 import type { DashboardOverview } from "@/lib/api";
+import { compliance } from "@/lib/compliance";
 import { canManage, useSession } from "@/lib/session";
 import { routes } from "@/routes/manifest";
+import MetricGrid from "./MetricGrid";
 
-function Metric({
-  value,
-  target,
-  met,
-}: {
-  value: number | null;
-  target: number;
-  met: boolean | null;
-}) {
-  return (
-    <div className="tabular-nums">
-      <div
-        className={met === false ? "font-semibold text-danger" : "font-medium"}
-      >
-        {value === null ? "—" : value.toFixed(3) + "%"}
-      </div>
-      <span className="text-xs text-neutral-foreground">Target {target}%</span>
-    </div>
-  );
+type Service = DashboardOverview["services"][number];
+const percent = (n: number | null) => n == null ? "—" : n.toFixed(3) + "%";
+const reportPath = (s: Service) => routes.reports.path + "?service_id=" + encodeURIComponent(s.service_id);
+
+export function DashboardMetrics({ report }: { report: DashboardOverview }) {
+  const { services, incident_count, current: { requests, failures, slow_requests } } = report;
+  const below = services.filter(s => compliance(s.current) === "Below target").length;
+  const missing = services.filter(s => !s.current.requests).length;
+  const rate = (bad: number) => percent(requests && bad != null ? 100 * (requests - bad) / requests : null);
+  return <MetricGrid cards={[
+    { label: "Services", value: services.length, detail: below + " below target · " + missing + " unmeasured", icon: Server },
+    { label: "Request success", value: rate(failures), detail: requests.toLocaleString() + " eligible requests", icon: Target },
+    { label: "Within 500 ms", value: rate(slow_requests), detail: requests && slow_requests != null ? slow_requests.toLocaleString() + " slow requests" : "No data", icon: Clock3 },
+    { label: "Active incidents", value: incident_count, detail: "Open now", icon: Siren, tone: incident_count ? "text-warning" : undefined },
+  ]} />;
 }
 
-function ServiceRow({
-  service,
-}: {
-  service: DashboardOverview["services"][number];
-}) {
-  const { current, name, environment, objectives } = service;
+function ServiceRow({ service }: { service: Service }) {
+  const { current, name, environment } = service;
   const status = compliance(current);
-  const used = current.budget_used_percent;
-  const remaining = used === null ? null : Math.max(0, 100 - used);
+  const badge = status === "Below target" ? "badge-danger" : status === "On target" ? "badge-success" : "badge-neutral";
   return (
-    <div className="grid grid-cols-2 gap-4 px-5 py-4 text-sm lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto] lg:items-center">
+    <div className="flex items-center justify-between gap-2 px-5 py-2.5">
       <div className="min-w-0">
-        <h3 className="text-sm font-semibold break-words">
-          <Link className="hover:underline underline-offset-4" to={routes.reports.path + "?service_id=" + encodeURIComponent(service.service_id)}>
-            {name} <ArrowUpRight className="inline" size={14} aria-hidden="true" />
-          </Link>
-        </h3>
-        <span className="text-xs text-neutral-foreground">
-          {environment} · {current.requests.toLocaleString()} requests
-        </span>
-      </div>
-      <div>
-        <span className="lg:hidden text-xs text-neutral-foreground">
-          Request success
-        </span>
-        <Metric
-          value={current.success_percent}
-          target={objectives.success_percent}
-          met={current.success_met}
-        />
-      </div>
-      <div>
-        <span className="lg:hidden text-xs text-neutral-foreground">
-          Within {objectives.latency_ms} ms
-        </span>
-        <Metric
-          value={current.latency_percent}
-          target={objectives.latency_percent}
-          met={current.latency_met}
-        />
-      </div>
-      <div className="max-lg:col-span-2">
-        <span className="lg:hidden text-xs text-neutral-foreground">
-          Success budget left
-        </span>
-        <p className="font-medium tabular-nums">
-          {remaining === null ? "—" : remaining.toFixed(1) + "%"}
+        <Link className="block truncate text-sm font-medium hover:underline" to={reportPath(service)}>{name}</Link>
+        <p className="flex flex-wrap gap-x-2 text-xs tabular-nums text-neutral-foreground">
+          <span>{environment}</span>
+          <span className={current.success_met === false ? "text-danger" : ""}>{percent(current.success_percent)} success</span>
+          <span className={current.latency_met === false ? "text-danger" : ""}>{percent(current.latency_percent)} ≤500 ms</span>
         </p>
-        <div
-          className="mt-2 h-1.5 rounded-full bg-muted overflow-hidden"
-          aria-hidden="true"
-        >
-          {remaining !== null && (
-            <div
-              className={remaining < 10 ? "h-full bg-danger" : "h-full bg-primary"}
-              style={{ width: remaining + "%" }}
-            />
-          )}
-        </div>
       </div>
-      <span
-        title={status === "No data" ? "No eligible requests received in the last 30 days." : undefined}
-        className={`badge self-start lg:self-center justify-self-end max-lg:row-start-1 max-lg:col-start-2 lg:w-28 justify-center ${status === "Below target" ? "badge-danger" : status === "On target" ? "badge-success" : "badge-neutral"}`}
-      >
-        {status}
-      </span>
+      <span className={"badge shrink-0 " + badge}>{status}</span>
     </div>
   );
-}
-
-export function DashboardMetrics({
-  report,
-  activeIncidents,
-}: {
-  report: DashboardOverview;
-  activeIncidents: number;
-}) {
-  const { services } = report;
-  const count = (label: string) =>
-    services.filter((s) => compliance(s.current) === label).length;
-  const below = count("Below target");
-  const missing = count("No data");
-  const cards = [
-    {
-      label: "Services",
-      value: services.length,
-      detail: missing + " without data",
-      icon: Server,
-    },
-    {
-      label: "On target",
-      value: count("On target"),
-      detail: "Both SLOs met",
-      icon: Target,
-      tone: "text-success",
-    },
-    {
-      label: "Below target",
-      value: below,
-      detail: "Missed an SLO",
-      icon: Activity,
-      tone: below ? "text-danger" : undefined,
-    },
-    {
-      label: "Active incidents",
-      value: activeIncidents,
-      detail: "Open now",
-      icon: Siren,
-      tone: activeIncidents ? "text-warning" : undefined,
-    },
-  ];
-  return <MetricGrid cards={cards} />;
 }
 
 export default function ServiceObjectives({ report }: { report: DashboardOverview }) {
   const user = useSession();
-  const { services, current } = report;
+  const { services } = report;
+  const rank = (s: Service) => Number(compliance(s.current) === "Below target");
+  const ordered = [...services].sort((a, b) => rank(b) - rank(a));
+  const budgets = services.flatMap(service => {
+    const used = service.current.budget_used_percent;
+    return used == null ? [] : [{ service, remaining: Math.max(0, 100 - used) }];
+  }).sort((a, b) => a.remaining - b.remaining).slice(0, 5);
   return (
-    <section className="card">
-      <header className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b">
-        <div>
+    <div className={services.length ? "grid gap-4 lg:grid-cols-2" : ""}>
+      <section className="card min-w-0 gap-0">
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3">
           <h2 className="card-title">Service objectives · 30 days</h2>
-          <p className="card-description">
-            {current.requests.toLocaleString()} eligible requests ·{" "}
-            {current.failures.toLocaleString()} server failures
-          </p>
-        </div>
-        <Link
-          className="button button-outline button-sm"
-          to={routes.reports.path}
-        >
-          View reports <ArrowUpRight size={14} />
-        </Link>
-      </header>
-      {!services.length ? (
-        <div className="p-5 space-y-3 text-sm">
-          <p>
-            Register a service to track request success and latency against
-            its objectives.
-          </p>
-          {canManage(user) ? (
-            <Link to={routes.settings.path} className="button button-primary">
-              Set up services
-            </Link>
-          ) : (
-            <p>Ask your workspace administrator to add a service.</p>
-          )}
-        </div>
-      ) : (
-        <>
-          <div className="hidden lg:grid grid-cols-[1.4fr_1fr_1fr_1fr_auto] gap-4 px-5 py-2 bg-muted/50 text-xs font-medium text-neutral-foreground">
-            <span>Service</span>
-            <span>Request success</span>
-            <span>Within {services[0].objectives.latency_ms} ms</span>
-            <span>Success budget left</span>
-            <span className="w-28 text-center">SLO status</span>
+          <Link className="button button-ghost button-sm" to={routes.reports.path}>
+            Reports <ArrowUpRight size={14} />
+          </Link>
+        </header>
+        {!services.length ? (
+          <div className="p-5 space-y-3 text-sm">
+            <p>Register a service to track request success and latency against its objectives.</p>
+            {canManage(user) ? (
+              <Link to={routes.settings.path} className="button button-primary">Set up services</Link>
+            ) : <p>Ask your workspace administrator to add a service.</p>}
           </div>
-          <div
-            tabIndex={services.length > 3 ? 0 : undefined}
-            role="region"
-            aria-label="Service performance"
-            className={`divide-y divide-border ${services.length > 3 ? "max-h-96 overflow-y-auto" : ""}`}
-          >
-            {[...services]
-              .sort(
-                (a, b) =>
-                  Number(compliance(b.current) === "Below target") -
-                  Number(compliance(a.current) === "Below target"),
-              )
-              .map((service) => (
-                <ServiceRow
-                  key={service.service_id}
-                  service={service}
-                />
-              ))}
+        ) : (
+          <div tabIndex={services.length > 5 ? 0 : undefined} role="region" aria-label="Service performance"
+            className="max-h-72 overflow-y-auto divide-y divide-border">
+            {ordered.map(service => <ServiceRow key={service.service_id} service={service} />)}
           </div>
-        </>
+        )}
+      </section>
+      {services.length > 0 && (
+        <section className="card min-w-0 gap-0">
+          <header className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-4">
+            <h2 className="card-title">Success budget left · 30 days</h2>
+            <span className="text-xs text-neutral-foreground">Lowest first</span>
+          </header>
+          {!budgets.length && <p className="p-5 text-sm text-neutral-foreground">No eligible requests.</p>}
+          <div className="divide-y divide-border">
+            {budgets.map(({ service, remaining }) => (
+              <Link key={service.service_id} to={reportPath(service)} className="block px-5 py-3 hover:bg-muted">
+                <div className="flex items-center gap-2 text-sm">
+                  <span className="truncate font-medium">{service.name}</span>
+                  <span className="text-xs text-neutral-foreground">{service.environment}</span>
+                  <span className="ml-auto tabular-nums">{remaining.toFixed(1)}%</span>
+                </div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted/80" aria-hidden="true">
+                  <div className={"h-full rounded-full " + (remaining < 10 ? "bg-danger" : "bg-primary")}
+                    style={{ width: remaining + "%" }} />
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
       )}
-    </section>
+    </div>
   );
 }

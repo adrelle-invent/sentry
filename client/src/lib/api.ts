@@ -298,7 +298,7 @@ export type SessionUser = Pick<WorkspaceUser, "id" | "workspace_id" | "email" | 
 
 export interface DashboardOverview {
   evaluated_at: string | null;
-  current: Pick<Measurements, "requests" | "failures">;
+  current: Pick<Measurements, "requests" | "failures" | "slow_requests">;
   services: Array<Pick<ServiceReport, "service_id" | "name" | "environment"> & {
     objectives: Report["objectives"];
     current: Pick<Measurements, "requests" | "success_percent" | "success_met"

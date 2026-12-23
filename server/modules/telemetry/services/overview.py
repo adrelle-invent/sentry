@@ -64,7 +64,7 @@ async def overview(db: AsyncSession):
         .order_by(Service.slug)
     )
     services = []
-    totals = Counter(requests=0, failures=0)
+    totals = Counter(requests=0, failures=0, slow_requests=0)
     evaluated_at = None
     for row in rows:
         evaluated_at = row.evaluated_at
@@ -74,7 +74,11 @@ async def overview(db: AsyncSession):
                 for k in ("requests", "failures", fast)
             }
         )
-        totals.update(requests=values["requests"], failures=values["failures"])
+        totals.update(
+            requests=values["requests"],
+            failures=values["failures"],
+            slow_requests=values["requests"] - values[fast],
+        )
         goals = targets(row)
         metrics = summarize(values, *goals)
         services.append(
