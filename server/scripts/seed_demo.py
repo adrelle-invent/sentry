@@ -48,22 +48,24 @@ SERVICES = (
 DEMO_ANALYSIS = {
     "/checkout": Analysis(
         category="FH",
-        scenario="Demo analysis · Checkout times out while waiting for payment authorization.",
-        root_cause="The gateway may be responding after the checkout deadline. A timeout leaves the payment outcome uncertain.",
-        business_impact="Customers may abandon checkout or retry a payment that already succeeded.",
+        scenario="Demo analysis · A customer is trying to pay for an order at checkout.",
+        root_cause="The payment provider may be taking longer to respond than checkout allows.",
+        business_impact="Customers may leave without completing their purchase or pay twice if they try again.",
         recommendations=[
-            "Compare gateway response times with the checkout timeout using the sample trace.",
-            "Check the payment status before retrying and reuse the original idempotency key.",
+            "Check why payment confirmations are delayed.",
+            "Confirm whether the payment went through before trying again.",
+            "Make sure a repeat attempt cannot charge the customer twice.",
         ],
     ),
     "/inventory/reserve": Analysis(
         category="CON",
-        scenario="Demo analysis · Concurrent orders for the same item compete for a stock reservation.",
-        root_cause="Reservation transactions held row locks during a network call.",
-        business_impact="Customers could lose their reservation even when stock was available.",
+        scenario="Demo analysis · The store is setting aside an item for an order.",
+        root_cause="Another order may be holding up the stock update while it waits for a response.",
+        business_impact="Customers may be unable to order an item even when it is in stock.",
         recommendations=[
-            "Keep network calls outside the transaction that updates stock.",
-            "Replay concurrent reservations for one item and check lock wait times and remaining stock.",
+            "Check what happens when two orders request the same item.",
+            "Finish the stock update before waiting for another service.",
+            "Verify that the remaining stock is correct after both orders.",
         ],
     ),
 }

@@ -53,6 +53,11 @@ async def test_audit_list_and_pdf(dashboard):
     assert item["severity"] == "CRI"
     assert item["evidence"] == {"attributes": {}, "request_ids": ["abc"]}
     assert item["recommendations"] == []
+    assert (
+        item["observed_behavior"]
+        == "The application reached its time limit 3 times."
+    )
+    assert not item["demo_assessment"]
     assert item["risk_score"] == 8.48
     listing = db.execute.call_args.args[0]
     for field in [
@@ -404,3 +409,25 @@ async def test_history_ai_uses_only_aggregates_and_falls_back(monkeypatch):
     assert "private text" not in str(post.await_args.kwargs["json"])
     post.side_effect = httpx.TimeoutException("unavailable")
     assert await history.summarize_history(data) is None
+
+
+def test_checkout_assessment_separates_demo_copy_from_observations():
+    from modules.telemetry.audit import audit_item
+    from scripts.seed_demo import DEMO_ANALYSIS
+
+    issue = Issue(
+        id=uuid4(),
+        title="Payment gateway timed out",
+        occurrence_count=45,
+        last_seen_at=datetime.now(UTC),
+        **DEMO_ANALYSIS["/checkout"].model_dump(),
+    )
+    item = audit_item(issue)
+    assert item["demo_assessment"]
+    assert "Demo analysis" not in item["scenario"]
+    assert (
+        item["observed_behavior"]
+        == "The application reached its time limit 45 times."
+    )
+    issue.occurrence_count = 1
+    assert audit_item(issue)["observed_behavior"].endswith("once.")
