@@ -74,6 +74,8 @@ def test_objectives_at_threshold():
     result = summarize(
         Counter(requests=1000, failures=1, le_500=950, le_100=550, le_2000=999)
     )
+    assert result["slow_requests"] == result["slow_requests_allowed"] == 50
+    assert result["latency_budget_used_percent"] == 100
     assert result["budget_used_percent"] == 100
     assert result["success_percent"] == 99.9
     assert result["latency_percent"] == 95
@@ -89,6 +91,8 @@ def test_objectives_just_below_threshold():
     result = summarize(Counter(requests=999, failures=1, le_500=949))
     assert result["budget_used_percent"] > 100
     assert result["failures_allowed"] == 0
+    assert result["slow_requests_allowed"] == 49
+    assert result["latency_budget_used_percent"] > 100
     assert not result["success_met"] and not result["latency_met"]
     assert result["p95_ms"] is None
 
@@ -101,6 +105,8 @@ def test_no_eligible_data():
         "success_met",
         "latency_met",
         "budget_used_percent",
+        "slow_requests_allowed",
+        "latency_budget_used_percent",
     ):
         assert result[field] is None
 

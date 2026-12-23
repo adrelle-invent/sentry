@@ -79,6 +79,7 @@ def summarize(counts: Counter, success=SUCCESS_TARGET, latency=LATENCY_TARGET):
     failed = counts["failures"]
     fast = counts[f"le_{LATENCY_MS}"]
     budget = Decimal(n) * (100 - success) / 100
+    slow_budget = Decimal(n) * (100 - latency) / 100
     return {
         "events": counts["events"],
         "errors": counts["error_count"] + counts["fatal_count"],
@@ -91,6 +92,11 @@ def summarize(counts: Counter, success=SUCCESS_TARGET, latency=LATENCY_TARGET):
         "latency_met": fast * 100 >= n * latency if n else None,
         "budget_used_percent": float(100 * failed / budget) if budget else None,
         "failures_allowed": int(budget) if n else None,
+        "slow_requests": n - fast,
+        "slow_requests_allowed": int(slow_budget) if n else None,
+        "latency_budget_used_percent": (
+            float(100 * (n - fast) / slow_budget) if slow_budget else None
+        ),
         **{f"p{p}_ms": percentile_upper(counts, p) for p in (50, 95, 99)},
     }
 
@@ -142,6 +148,7 @@ def point(timestamp: datetime, counts: Counter):
         "fatal_count": counts["fatal_count"],
         "requests": counts["requests"],
         "failures": counts["failures"],
+        "slow_requests": counts["requests"] - counts[f"le_{LATENCY_MS}"],
     }
 
 
