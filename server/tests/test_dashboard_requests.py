@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -287,3 +287,38 @@ async def test_empty_dashboard_overview(dashboard):
     }
     for call in db.execute.await_args_list:
         assert "workspace_id" in str(call.args[0])
+
+
+async def test_history_question_scope_and_provider_fallback(
+    dashboard, monkeypatch
+):
+    from modules.telemetry.services import embeddings
+
+    client, db, result = dashboard
+    result.mappings.return_value = []
+    body = {
+        "year": 2025,
+        "service_id": str(uuid4()),
+        "query": "Have we seen gateway timeouts before?",
+    }
+    path = "events/reports/annual/search"
+    monkeypatch.setattr(embeddings, "space", lambda: "test")
+    embed = AsyncMock(return_value=[1.0] + [0.0] * 1535)
+    monkeypatch.setattr(embeddings, "embed", embed)
+    response = await client.post(path, json=body)
+    assert response.json() == {"mode": "hybrid", "items": []}
+    assert embed.await_args.args[1] == "gateway timeouts"
+    stmt = db.execute.await_args.args[0]
+    assert UUID(body["service_id"]) in stmt.compile().params.values()
+    for field in (
+        "issue_history.day",
+        "events.occurred_at",
+        "issues.workspace_id",
+        "issues.embedding_space",
+    ):
+        assert field in str(stmt.whereclause)
+    embed.side_effect = ValueError("invalid vector")
+    fallback = await client.post(path, json=body)
+    assert fallback.json()["mode"] == "keyword_fallback"
+    invalid = await client.post(path, json={**body, "query": "   "})
+    assert invalid.status_code == 422

@@ -126,20 +126,13 @@ async def run_indexer(factory):
             await asyncio.sleep(15)
 
 
-async def related_fixes(db, issue):
-    namespace = space()
-    if (
-        not namespace
-        or issue.embedding_space != namespace
-        or issue.embedding is None
-    ):
-        return {"ready": False, "items": []}
+def resolution_note():
     # Keep the latest dated note per issue, excluding explicitly undone fixes.
     undo = aliased(IssueActivity)
-    note = (
+    return (
         select(IssueActivity.note, IssueActivity.created_at)
         .where(
-            IssueActivity.workspace_id == issue.workspace_id,
+            IssueActivity.workspace_id == Issue.workspace_id,
             IssueActivity.issue_id == Issue.id,
             IssueActivity.action == "resolve",
             IssueActivity.version <= Issue.version,
@@ -147,7 +140,7 @@ async def related_fixes(db, issue):
             ~select(undo.version)
             .where(
                 undo.issue_id == IssueActivity.issue_id,
-                undo.workspace_id == issue.workspace_id,
+                undo.workspace_id == IssueActivity.workspace_id,
                 undo.version == IssueActivity.version + 1,
                 undo.action == "undo",
             )
@@ -158,6 +151,17 @@ async def related_fixes(db, issue):
         .correlate(Issue)
         .lateral()
     )
+
+
+async def related_fixes(db, issue):
+    namespace = space()
+    if (
+        not namespace
+        or issue.embedding_space != namespace
+        or issue.embedding is None
+    ):
+        return {"ready": False, "items": []}
+    note = resolution_note()
     distance = Issue.embedding.cosine_distance(issue.embedding)
     query = (
         select(

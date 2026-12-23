@@ -30,6 +30,7 @@ from modules.telemetry.services import lifecycle
 from modules.telemetry.services.annual import annual_report
 from modules.telemetry.services.embeddings import related_fixes
 from modules.telemetry.services.event_service import EventService
+from modules.telemetry.services.history_search import search_history
 from modules.telemetry.services.metrics import Period, report, window
 from modules.tenancy.deps import ProducerDep
 from modules.users.auth import current_user, require_admin
@@ -174,6 +175,17 @@ async def get_event_alerts(db: SessionDep):
         }
         for job in jobs
     ]
+
+
+class HistorySearch(BaseModel):
+    query: str = Field(min_length=2, max_length=500, pattern=r"\S")
+    year: int = Field(ge=1, le=9998)
+    service_id: UUID | None = None
+
+
+@router.post("/reports/annual/search")
+async def annual_search(db: SessionDep, body: HistorySearch):
+    return await search_history(db, body.query, body.year, body.service_id)
 
 
 @router.get("/reports/annual")

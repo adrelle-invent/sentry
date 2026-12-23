@@ -717,6 +717,50 @@
         ]
       }
     },
+    "/api/v1/events/reports/annual/search": {
+      "post": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Annual Search",
+        "operationId": "annual_search_api_v1_events_reports_annual_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistorySearch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/events/reports/annual": {
       "get": {
         "tags": [
@@ -2696,6 +2740,41 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HistorySearch": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 2,
+            "pattern": "\\S",
+            "title": "Query"
+          },
+          "year": {
+            "type": "integer",
+            "maximum": 9998.0,
+            "minimum": 1.0,
+            "title": "Year"
+          },
+          "service_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "query",
+          "year"
+        ],
+        "title": "HistorySearch"
       },
       "IssueSearchRequest": {
         "properties": {
