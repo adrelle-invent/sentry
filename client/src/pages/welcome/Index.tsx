@@ -2,37 +2,31 @@ import { useState } from "react";
 import {
   ArrowRight,
   ChartNoAxesCombined,
-  ChevronDown,
   Target,
-  Activity,
+  Database,
+  Layers,
+  Gauge,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { routes } from "@/routes/manifest";
-import AppLogo from "@/components/AppLogo";
+import Footer from "./Footer";
 import PublicShell from "@/components/PublicShell";
+import IncidentPreview from "./IncidentPreview";
 
 const links = [
+  ["Architecture", "#workflow"],
+  ["Validation", "#validation"],
   ["SLO calculator", "#calculator"],
-  ["How it works", "#workflow"],
 ];
 
 const steps = [
-  [
-    "Send request events",
-    "Report the service, HTTP status and duration when each request finishes. Include a trace ID to connect related errors.",
-  ],
-  [
-    "Measure success and latency",
-    "Compare eligible requests against each service’s objectives over a rolling 30-day window.",
-  ],
-  [
-    "Follow the alert to recovery",
-    "When failures burn through the budget too quickly, follow the incident timeline and inspect the errors behind it.",
-  ],
+  { icon: Layers, title: "Accept traffic", text: "FastAPI validates each batch and queues it in Redis Streams. A 202 response means queued. Losing Redis before the worker commits can lose accepted events." },
+  { icon: Database, title: "Keep the evidence", text: "Workers count routine requests by minute in PostgreSQL. Errors and slow requests keep their event details for investigation. Idempotency keys prevent retries from inflating totals." },
+  { icon: Gauge, title: "Evaluate the SLO", text: "The evaluator checks short and long windows together. When both cross the threshold, it opens an incident. Related issues connect failed requests to traces and past fixes." },
 ];
 
 function Calculator() {
-  const [volume, setVolume] = useState("");
+  const [volume, setVolume] = useState("1000000");
   const [success, setSuccess] = useState(9990);
   const [latency, setLatency] = useState(9500);
   const requests = Number(volume);
@@ -59,9 +53,9 @@ function Calculator() {
   return (
     <section
       id="calculator"
-      className="scroll-mt-5 mx-auto max-w-5xl pb-14 sm:pb-20"
+      className="scroll-mt-5 mx-auto w-full max-w-7xl px-4 py-14 sm:px-8 sm:py-20"
     >
-      <div className="card shadow-lg overflow-hidden">
+      <div className="card shadow-xs overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-5 p-5 sm:p-7 border-b">
           <div className="space-y-1">
             <h2 className="text-xl font-semibold tracking-tight">
@@ -141,9 +135,9 @@ function Calculator() {
 export default function Welcome() {
   const signedIn = !!sessionStorage.getItem("access_token");
   const destination = signedIn ? routes.dashboard.path : routes.login.path;
-  const action = signedIn ? "Open dashboard" : "Sign in to console";
   return (
     <PublicShell
+      footer={<Footer />}
       navigation={
         <>
           {links.map(([label, href]) => (
@@ -155,82 +149,70 @@ export default function Welcome() {
               {label}
             </a>
           ))}
-          <Link to={destination} className="button button-outline">
+          <Link to={destination} className="button button-primary">
             {signedIn ? "Dashboard" : "Sign in"}
             <ArrowRight size={15} />
           </Link>
         </>
       }
     >
-      <div className="px-4 sm:px-8 bg-linear-to-b from-card via-primary/5 to-background">
-        <section className="mx-auto text-center pt-10 sm:pt-14 pb-9 sm:pb-12">
-          <p className="inline-flex items-center gap-2 text-primary text-xs font-medium uppercase tracking-widest">
-            <Activity size={16} /> Application reliability
-          </p>
-          <h1 className="mt-4 text-[clamp(2rem,9vw,4.25rem)] tracking-tighter font-semibold leading-[1.04]">
-            Know which services
-            <br />
-            <span className="text-primary">meet their SLOs.</span>
-          </h1>
-          <p className="mx-auto mt-5 max-w-2xl text-base sm:text-lg leading-7 text-neutral-foreground text-balance">
-            Set service level objectives for request success and latency. See
-            which services are falling behind and get alerted when failures
-            consume your error budget too quickly.
-          </p>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            <Link to={destination} className="button button-primary button-lg">
-              {action}
-              <ArrowRight size={16} />
-            </Link>
-            <a href="#calculator" className="button button-outline button-lg">
-              Calculate your budget <ChevronDown size={16} />
-            </a>
-          </div>
-        </section>
-        <Calculator />
-      </div>
-      <section id="workflow" className="bg-card border-y px-4 sm:px-8">
-        <div className="mx-auto max-w-6xl py-14 sm:py-20">
+      <div className="border-b bg-linear-to-br from-card via-background to-primary/5">
+        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-12 sm:px-8 sm:py-16 lg:grid-cols-[0.9fr_1.1fr] lg:gap-14 lg:py-20">
           <div>
-            <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight text-balance">
-              From request to recovery
-            </h2>
-            <ol className="mt-8 grid md:grid-cols-3 gap-6">
-              {steps.map(([title, text], i) => (
-                <li className="flex gap-4" key={title}>
-                  <span className="grid place-items-center rounded-full bg-primary/10 text-primary text-sm font-semibold size-8 shrink-0">
-                    {i + 1}
-                  </span>
-                  <div>
-                    <h3 className="text-base font-semibold">{title}</h3>
-                    <p className="mt-1 text-sm text-neutral-foreground leading-6">
-                      {text}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ol>
+            <p className="flex items-center gap-3 text-xs font-semibold uppercase tracking-widest text-primary">
+              <span className="h-px w-8 bg-primary" /> Reliability engineering
+            </p>
+            <h1 className="mt-5 text-[clamp(2.6rem,5vw,4.5rem)] font-semibold leading-[1.04] tracking-tighter">
+              When does a spike become <span className="text-primary">an incident?</span>
+            </h1>
+            <p className="mt-6 max-w-lg text-lg leading-7 text-neutral-foreground">
+              AD. Sentry tracks request success and latency against service level objectives (SLOs). Explore how a spike in checkout failures triggers an alert and how the system detects recovery.
+            </p>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <a href="#workflow" className="button button-outline button-lg">Explore architecture <ArrowRight size={16} /></a>
+              <a href="#calculator" className="button text-secondary-foreground button-link button-lg">
+                Calculate your budget
+              </a>
+            </div>
           </div>
+          <IncidentPreview />
+        </div>
+      </div>
+      <section id="workflow" className="mx-auto w-full max-w-7xl px-4 py-14 sm:px-8 sm:py-20">
+        <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Inside the telemetry pipeline</h2>
+        <ol className="mt-9 grid gap-7 md:grid-cols-3">
+          {steps.map(({ icon: Icon, title, text }, i) => (
+            <li key={title} className="border-t pt-5">
+              <div className="flex items-center justify-between text-primary">
+                <Icon size={22} /><span className="font-mono text-xs">0{i + 1}</span>
+              </div>
+              <h3 className="mt-4 text-lg font-semibold">{title}</h3>
+              <p className="mt-2 text-sm leading-6 text-neutral-foreground">{text}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+      <section id="validation" className="border-y bg-card">
+        <div className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-12 sm:px-8 lg:grid-cols-2">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-primary">Integration test · Redis + PostgreSQL</p>
+            <h2 className="mt-3 text-3xl font-semibold tracking-tight">What happens when a batch retries?</h2>
+            <p className="mt-3 text-sm leading-6 text-neutral-foreground">
+              The worker test sends ten batches of 100 events, then repeats the first batch. Each failure counts once, and all 1,000 occurrences share one issue.
+            </p>
+            <code className="mt-4 inline-block rounded-md bg-muted px-3 py-2 text-xs">bash infra/test-workers.sh</code>
+          </div>
+          <dl className="grid grid-cols-2 gap-5 sm:grid-cols-4">
+            {[["Accepted", "1,100"], ["Duplicates", "100"], ["Stored", "1,000"], ["Issues", "1"]].map(([name, count]) => (
+              <div key={name} className="flex flex-col-reverse gap-1 border-l pl-4">
+                <dt className="text-sm text-neutral-foreground">{name}</dt>
+                <dd className="text-3xl font-semibold tracking-tight tabular-nums">{count}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </section>
-      <footer className="w-full mx-auto max-w-6xl px-4 py-10 flex flex-wrap items-start justify-between gap-6 text-sm">
-        <div className="space-y-2">
-          <AppLogo />
-          <p className="text-neutral-foreground">
-            Need access? Contact your workspace administrator.
-          </p>
-        </div>
-        <nav aria-label="Footer" className="flex gap-x-5 gap-y-3 flex-wrap">
-          {links.map(([label, href]) => (
-            <a key={href} href={href} className="hover:text-primary">
-              {label}
-            </a>
-          ))}
-          <Link className="font-medium text-primary" to={destination}>
-            {action}
-          </Link>
-        </nav>
-      </footer>
+      <Calculator />
     </PublicShell>
   );
 }

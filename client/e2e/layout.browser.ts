@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { test, expect } from "./fixtures.ts";
 
 const routes = [
-  ["/", "Know which services", false, "Application reliability"],
+  ["/", "When does a spike", false, "Application reliability"],
   ["/login", "Sign in to console", false, "Sign in"],
   ["/missing-page", "Page not found", false],
   ["/missing-workspace-page", "Page not found", true],

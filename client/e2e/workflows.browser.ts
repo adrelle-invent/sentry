@@ -7,13 +7,52 @@ async function login(page: Page) {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 
+test("visitors can inspect an incident from baseline through recovery", async ({ page }) => {
+  await page.goto("/");
+  const preview = page.getByRole("region", { name: "Checkout incident walkthrough" });
+  await expect(preview.getByText("Critical · 14:21 UTC")).toBeVisible();
+  await expect(preview.getByText("20.00%", { exact: true })).toBeVisible();
+  await expect(preview.getByText("1.68%", { exact: true })).toBeVisible();
+  await preview.getByRole("button", { name: "Baseline" }).click();
+  await expect(preview.getByText("Healthy · 14:16 UTC")).toBeVisible();
+  await expect(preview.getByText("0.04%", { exact: true })).toBeVisible();
+  await preview.getByRole("button", { name: "Recovery" }).click();
+  await expect(preview.getByText("Resolved · 14:30 UTC")).toBeVisible();
+  await expect(preview.getByText("0.00%", { exact: true })).toBeVisible();
+  await expect(preview.getByText("1.68%", { exact: true })).toBeVisible();
+});
+
+test("footer social icons show a keyboard focus ring", async ({ page }) => {
+  await page.goto("/");
+  const footer = page.getByRole("contentinfo");
+  const icons = footer.getByRole("list", { name: "Social media" }).getByRole("link");
+  await footer.getByRole("link", { name: "AD. Sentry home" }).focus();
+  await expect(icons.first()).toBeVisible();
+  for (const icon of await icons.all()) {
+    await page.keyboard.press("Tab");
+    await expect(icon).toBeFocused();
+    await expect(icon).toHaveCSS("box-shadow", /0px 0px 0px 1px, .*0px 0px 0px 3px/);
+    await expect(icon).toHaveAttribute("href", "#");
+  }
+});
+
 test("public budgets depend on entered traffic and round down to whole requests", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Calculate your budget" }).click();
+  const budget = page.getByRole("link", { name: "Calculate your budget" });
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.reload();
+    await page.getByRole("link", { name: "Explore architecture" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(budget).toBeFocused();
+    await expect(budget).toHaveCSS("box-shadow", /0px 0px 0px 3px/);
+  }
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#calculator$/);
   const volume = page.getByLabel("Eligible requests");
-  await expect(volume).toHaveValue("");
+  await expect(volume).toHaveValue("1000000");
   await volume.fill("-4");
   await expect(page.getByRole("alert")).toBeVisible();
   await volume.fill("1999");

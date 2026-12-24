@@ -4,18 +4,14 @@ import AppLogo from "./AppLogo";
 export default function PublicShell({
   children,
   navigation,
+  footer,
 }: {
   children: ReactNode;
   navigation?: ReactNode;
+  footer?: ReactNode;
 }) {
   return (
     <div className="min-h-dvh flex flex-col">
-      <a
-        className="sr-only focus:not-sr-only button button-primary"
-        href="#main-content"
-      >
-        Skip to content
-      </a>
       <header className="bg-card border-b">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 sm:px-8 h-17">
           <AppLogo />
@@ -29,6 +25,7 @@ export default function PublicShell({
       <main id="main-content" className="flex flex-1 flex-col">
         {children}
       </main>
+      {footer}
     </div>
   );
 }
