@@ -36,6 +36,19 @@ test("footer social icons show a keyboard focus ring", async ({ page }) => {
   }
 });
 
+test("architecture traces incident, issue and inbox workflows", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Explore architecture" }).click();
+  await expect(page).toHaveURL(/#workflow$/);
+  const diagram = page.getByRole("region", { name: "System architecture" });
+  await expect(diagram.getByText("SLO evaluator")).toBeVisible();
+  await diagram.getByRole("button", { name: "Issues" }).click();
+  await expect(diagram.getByText("Issue auditor")).toBeVisible();
+  await diagram.getByRole("button", { name: "Notifications" }).click();
+  await expect(diagram.getByText("Redis Pub/Sub")).toBeVisible();
+  await expect(diagram.getByText("Web browser")).toBeVisible();
+});
+
 test("public budgets depend on entered traffic and round down to whole requests", async ({
   page,
 }) => {

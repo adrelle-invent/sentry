@@ -3,12 +3,10 @@ import {
   ArrowRight,
   ChartNoAxesCombined,
   Target,
-  Database,
-  Layers,
-  Gauge,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { routes } from "@/routes/manifest";
+import Architecture from "./Architecture";
 import Footer from "./Footer";
 import PublicShell from "@/components/PublicShell";
 import IncidentPreview from "./IncidentPreview";
@@ -17,12 +15,6 @@ const links = [
   ["Architecture", "#workflow"],
   ["Validation", "#validation"],
   ["SLO calculator", "#calculator"],
-];
-
-const steps = [
-  { icon: Layers, title: "Accept traffic", text: "FastAPI validates each batch and queues it in Redis Streams. A 202 response means queued. Losing Redis before the worker commits can lose accepted events." },
-  { icon: Database, title: "Keep the evidence", text: "Workers count routine requests by minute in PostgreSQL. Errors and slow requests keep their event details for investigation. Idempotency keys prevent retries from inflating totals." },
-  { icon: Gauge, title: "Evaluate the SLO", text: "The evaluator checks short and long windows together. When both cross the threshold, it opens an incident. Related issues connect failed requests to traces and past fixes." },
 ];
 
 function Calculator() {
@@ -178,20 +170,7 @@ export default function Welcome() {
           <IncidentPreview />
         </div>
       </div>
-      <section id="workflow" className="mx-auto w-full max-w-7xl px-4 py-14 sm:px-8 sm:py-20">
-        <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Inside the telemetry pipeline</h2>
-        <ol className="mt-9 grid gap-7 md:grid-cols-3">
-          {steps.map(({ icon: Icon, title, text }, i) => (
-            <li key={title} className="border-t pt-5">
-              <div className="flex items-center justify-between text-primary">
-                <Icon size={22} /><span className="font-mono text-xs">0{i + 1}</span>
-              </div>
-              <h3 className="mt-4 text-lg font-semibold">{title}</h3>
-              <p className="mt-2 text-sm leading-6 text-neutral-foreground">{text}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
+      <Architecture />
       <section id="validation" className="border-y bg-card">
         <div className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-12 sm:px-8 lg:grid-cols-2">
           <div>
