@@ -12,9 +12,9 @@ import PublicShell from "@/components/PublicShell";
 import IncidentPreview from "./IncidentPreview";
 
 const links = [
+  ["SLO calculator", "#calculator"],
   ["Architecture", "#workflow"],
   ["Validation", "#validation"],
-  ["SLO calculator", "#calculator"],
 ];
 
 function Calculator() {
@@ -45,7 +45,7 @@ function Calculator() {
   return (
     <section
       id="calculator"
-      className="scroll-mt-5 mx-auto w-full max-w-7xl px-4 py-14 sm:px-8 sm:py-20"
+      className="scroll-mt-5 mx-auto w-full max-w-7xl px-4 pt-14 sm:px-8 sm:pt-20"
     >
       <div className="card shadow-xs overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-5 p-5 sm:p-7 border-b">
@@ -161,17 +161,18 @@ export default function Welcome() {
               AD. Sentry tracks request success and latency against service level objectives (SLOs). Explore how a spike in checkout failures triggers an alert and how the system detects recovery.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <a href="#workflow" className="button button-outline button-lg">Explore architecture <ArrowRight size={16} /></a>
               <a href="#calculator" className="button text-secondary-foreground button-link button-lg">
                 Calculate your budget
               </a>
+              <a href="#workflow" className="button button-outline button-lg">Explore architecture <ArrowRight size={16} /></a>
             </div>
           </div>
           <IncidentPreview />
         </div>
       </div>
+      <Calculator />
       <Architecture />
-      <section id="validation" className="border-y bg-card">
+      <section id="validation" className="border-t bg-card">
         <div className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-12 sm:px-8 lg:grid-cols-2">
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-primary">Integration test · Redis + PostgreSQL</p>
@@ -191,7 +192,6 @@ export default function Welcome() {
           </dl>
         </div>
       </section>
-      <Calculator />
     </PublicShell>
   );
 }

@@ -57,7 +57,7 @@ test("public budgets depend on entered traffic and round down to whole requests"
   for (const theme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: theme });
     await page.reload();
-    await page.getByRole("link", { name: "Explore architecture" }).focus();
+    await page.getByRole("banner").getByRole("link", { name: "Sign in" }).focus();
     await page.keyboard.press("Tab");
     await expect(budget).toBeFocused();
     await expect(budget).toHaveCSS("box-shadow", /0px 0px 0px 3px/);
