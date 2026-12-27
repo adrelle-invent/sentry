@@ -2,18 +2,17 @@ import { LogOut } from "lucide-react";
 
 export default function SignOutButton({
   label = "Sign out",
-  iconOnly = false,
+  menuItem = false,
 }: {
   label?: string;
-  iconOnly?: boolean;
+  menuItem?: boolean;
 }) {
   return (
     <button
       type="button"
-      title={iconOnly ? label : undefined}
       className={
-        iconOnly
-          ? "button button-ghost button-icon shrink-0 text-neutral-foreground hover:text-foreground"
+        menuItem
+          ? "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-danger hover:bg-card-nested focus-visible:bg-card-nested"
           : "font-medium text-primary hover:underline py-2 rounded-sm focus-visible:outline-2"
       }
       aria-label={label}
@@ -23,7 +22,8 @@ export default function SignOutButton({
         window.location.replace(import.meta.env.BASE_URL + "login");
       }}
     >
-      {iconOnly ? <LogOut size={17} aria-hidden="true" /> : label}
+      {menuItem && <LogOut size={16} aria-hidden="true" />}
+      {label}
     </button>
   );
 }

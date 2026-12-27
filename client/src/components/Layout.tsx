@@ -1,6 +1,6 @@
 import NotificationBell from "./NotificationBell";
 import { useInbox } from "@/lib/useInbox";
-import SignOutButton from "./SignOutButton";
+import AccountMenu from "./AccountMenu";
 import { useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { Dialog } from "radix-ui";
@@ -17,7 +17,6 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { useSession } from "@/lib/session";
 import { routes } from "@/routes/manifest";
 import AppLogo from "./AppLogo";
 
@@ -68,13 +67,12 @@ function Navigation({
   close?: () => void;
   compact?: boolean;
 }) {
-  const user = useSession();
   return (
     <>
-        <nav
-          aria-label="Workspace"
-          className={compact ? "sidebar-content" : "sidebar-content space-y-6"}
-        >
+      <nav
+        aria-label="Workspace"
+        className={compact ? "sidebar-content" : "sidebar-content space-y-6"}
+      >
         {["Monitor", "Investigate", "Workspace"].map((group) => (
           <div key={group}>
             <h2
@@ -108,29 +106,7 @@ function Navigation({
           </div>
         ))}
       </nav>
-      {user && (
-        <div
-          className={`sidebar-footer flex items-center gap-2 ${compact ? "flex-col px-2" : "px-4"}`}
-        >
-          <div
-            className="flex gap-2 items-center min-w-0 flex-1"
-            title={user.email}
-          >
-            <span className="size-8 rounded-full shrink-0 bg-primary/10 text-primary grid place-items-center text-sm font-semibold uppercase">
-              {user.email.charAt(0)}
-            </span>
-            {!compact && (
-              <div className="min-w-0">
-                <p className="text-sm font-medium truncate">{user.email}</p>
-                <span className="text-xs capitalize text-neutral-foreground">
-                  {user.role}
-                </span>
-              </div>
-            )}
-          </div>
-          <SignOutButton iconOnly />
-        </div>
-      )}
+      <AccountMenu compact={compact} close={close} />
     </>
   );
 }

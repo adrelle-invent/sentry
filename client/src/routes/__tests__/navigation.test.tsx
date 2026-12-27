@@ -30,7 +30,7 @@ it.each(["member", "admin", "owner"] as const)(
     expect(html).toContain('href="/settings"');
     expect(html).toContain("Dashboard");
     expect(html).not.toContain("Switch to dark mode");
-    expect(html).toMatch(/sidebar-footer.*aria-label="Sign out".*<\/aside>/s);
+    expect(html).toMatch(/sidebar-footer.*aria-label="Account menu".*<\/aside>/s);
     const settings = renderToStaticMarkup(
       <SessionContext.Provider value={user}>
         <MemoryRouter>
@@ -46,7 +46,7 @@ it.each(["member", "admin", "owner"] as const)(
       expect(settings).not.toContain("Loading workspace");
     }
     expect(html).toContain('href="/incidents"');
-    expect(html).toContain('aria-label="Sign out"');
+    expect(html).toContain("Sam Lee");
   },
 );
 

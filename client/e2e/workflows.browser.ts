@@ -122,6 +122,7 @@ test("sign in returns to the protected route and sign out clears access", async 
   await expect(
     page.getByRole("heading", { name: "Incidents", exact: true }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto("/dashboard");
@@ -210,7 +211,7 @@ test.describe("console", () => {
     await close.focus();
     await page.keyboard.press("Shift+Tab");
     await expect(
-      drawer.getByRole("button", { name: "Sign out" }),
+      drawer.getByRole("button", { name: "Account menu" }),
     ).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(close).toBeFocused();
@@ -220,6 +221,20 @@ test.describe("console", () => {
     await drawer.getByRole("link", { name: "Settings" }).click();
     await expect(drawer).toHaveCount(0);
     await expect(page.locator("h1")).toHaveText("Settings");
+  });
+  test("account menu switches settings views from a compact sidebar and mobile drawer", async ({ page }) => {
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    const account = page.getByRole("button", { name: "Account menu" });
+    await account.click();
+    await page.getByRole("link", { name: "My account" }).click();
+    await expect(page.getByLabel("Verified email")).toBeVisible();
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    await account.click();
+    await page.getByRole("link", { name: "Workspace settings" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Workspace", exact: true })).toHaveAttribute("aria-pressed", "true");
   });
   test("account theme survives reload and verified email stays read-only", async ({
     page,
@@ -327,6 +342,9 @@ test.describe("workspace safeguards", () => {
       }),
     );
     await page.goto("/settings");
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await expect(page.getByRole("link", { name: "Workspace settings" })).toHaveCount(0);
+    await page.getByRole("link", { name: "My account" }).click();
     await expect(page.getByLabel("Verified email")).toHaveValue(
       "member@example.org",
     );

@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 import LoadError from "@/components/LoadError";
 import Account from "./Account";
 import PasswordInput from "@/components/PasswordInput";
@@ -364,10 +365,10 @@ function Fields({ editor, services }: { editor: Editor; services: Service[] }) {
 
 export default function Settings() {
   const actor = useSession();
-  const [personal, setPersonal] = useState(false);
+  const [params, setParams] = useSearchParams();
   if (!actor) return null;
   const admin = canManage(actor);
-  const account = !admin || personal;
+  const account = !admin || params.get("view") === "account";
   return (
     <div className="space-y-5">
       <PageHeader
@@ -387,14 +388,14 @@ export default function Settings() {
             <button
               className={account ? "segmented-tab" : "segmented-tab active"}
               aria-pressed={!account}
-              onClick={() => setPersonal(false)}
+              onClick={() => setParams({})}
             >
               Workspace
             </button>
             <button
               className={account ? "segmented-tab active" : "segmented-tab"}
               aria-pressed={account}
-              onClick={() => setPersonal(true)}
+              onClick={() => setParams({ view: "account" })}
             >
               My account
             </button>
