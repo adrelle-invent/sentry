@@ -10,6 +10,7 @@
 | Trace live notifications and console refresh intervals | [Console updates](ARCHITECTURE.md#console-updates) |
 | Compare throughput, consumer recovery or PostgreSQL contention | [Benchmarks](TELEMETRY-BENCHMARK.md) |
 | Deploy, diagnose a backlog or roll back | [Operations](DEPLOYMENT-RUNBOOK.md) |
+| Publish the frontend to Firebase | [Firebase Hosting](DEPLOYMENT-RUNBOOK.md#firebase-hosting) |
 | Run the console or test browser workflows | [Frontend](../client/README.md) |
 
 For a production evaluation, start with the [release constraints](DEPLOYMENT-RUNBOOK.md#release-constraints). For an incident in progress, go directly to [pipeline diagnostics](DEPLOYMENT-RUNBOOK.md#pipeline-diagnostics).

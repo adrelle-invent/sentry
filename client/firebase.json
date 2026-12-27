@@ -1,0 +1,7 @@
+{
+  "hosting": {
+    "site": "adrelle-sentry",
+    "public": "dist",
+    "rewrites": [{ "source": "!/api/**", "destination": "/index.html" }]
+  }
+}

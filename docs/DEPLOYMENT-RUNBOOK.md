@@ -84,3 +84,19 @@ If readiness fails persistently, queue age keeps increasing or test events disap
 [CI](../.github/workflows/ci.yml) runs on pushes and pull requests to main. Backend and worker deployment remains manual. [GitHub Pages](../.github/workflows/vite-deploy.yml) publishes the frontend from the vite-deploy branch or manual dispatch.
 
 Set the Pages repository variable `VITE_API_BASE_URL` to the HTTPS API URL including `/api/v1`. Allow the Pages origin in the API and include the repository subpath in `FRONTEND_URL`. The Pages fallback serves the SPA with HTTP 404 on direct links. For same-origin hosting, route API requests before the SPA fallback. See the [frontend release checks](../client/README.md#release-checks).
+
+### Firebase Hosting
+
+Run [the deployment script](../scripts/deploy-firebase.sh) from the repository root with Node.js 22.12+, pnpm and npx installed.
+
+```bash
+./scripts/deploy-firebase.sh
+```
+
+Before the first release, set `VITE_API_BASE_URL=https://your-api-host/api/v1` in the ignored `client/.env.production.local`, replacing the host with your deployed API. An exported environment variable takes precedence. Allow `https://adrelle-sentry.web.app` in the API's CORS settings. Firebase serves only the frontend, so the script rejects the default relative API path.
+
+The script uses `~/.config/publish/firebase-admin.json` unless you set `GOOGLE_APPLICATION_CREDENTIALS` to another absolute path. Keep credentials outside the repository. Use `./scripts/deploy-firebase.sh --dry-run` to validate the API setting and build without credentials or an upload.
+
+The script installs locked dependencies, builds the local workspace (including uncommitted changes) and uploads `client/dist` to site `adrelle-sentry` in project `porfolio-website-fa94b`. The GitHub Pages workflow does not publish to Firebase.
+
+After release, open [the homepage](https://adrelle-sentry.web.app) and reload [a direct settings link](https://adrelle-sentry.web.app/settings). Both should serve the app with HTTP 200. Sign in and check the browser network panel to confirm requests reach the configured API. If the release fails these checks, restore the previous version from the site's Hosting release history in the Firebase console.
